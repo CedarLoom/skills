@@ -101,8 +101,8 @@ function headTrees(root: string, dirs: string[]): Map<string, string> {
   return map;
 }
 
-// HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD; --no-optional-locks leaves the index unlocked for a git the user runs meanwhile.
-const clean = (root: string) => git(root, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${BASE}`) === '';
+// HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD; --no-literal-pathspecs keeps :(exclude) working under GIT_LITERAL_PATHSPECS=1, and --no-optional-locks leaves the index unlocked for a git the user runs meanwhile.
+const clean = (root: string) => git(root, '--no-literal-pathspecs', '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${BASE}`) === '';
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
@@ -270,7 +270,7 @@ const tempOf = (path: string) => `${path}.${process.pid}.tmp`;
 // Whether git ignores the file of every kind and its temporary file; check-ignore prints each ignored path and exits 0 when it printed one, 1 when none.
 function allIgnored(root: string): boolean {
   const paths = KINDS.flatMap((k) => [`${BASE}/${k}.json`, tempOf(`${BASE}/${k}.json`)]);
-  const check = spawnSync(...gitArgs(root, ['check-ignore', '--', ...paths]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const check = spawnSync(...gitArgs(root, ['--no-literal-pathspecs', 'check-ignore', '--', ...paths]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (check.status !== 0 && check.status !== 1) throw new Error(`git check-ignore failed: ${check.error?.message ?? check.stderr.trim()}`);
   return check.stdout.split('\n').filter(Boolean).length === paths.length;
 }

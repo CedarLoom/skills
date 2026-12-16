@@ -399,7 +399,19 @@ test('the script exits 1 when refused, 2 on bad input and 3 outside a repository
   const linked = repo();
   symlinkSync(tempDir('elsewhere-'), join(linked.root, '.cedarloom'));
   assert.equal(runCli(linked.root, ['read']), 1);
-  assert.equal(runCli(repo().root, ['read'], '', { GIT_LITERAL_PATHSPECS: '1' }), 0);
+  const literal = repo();
+  store(literal.root, 'tools', { entries: [{ id: 'knip', commit: 'c'.repeat(40), date: '2026-03-30', tree: literal.git('rev-parse', 'HEAD^{tree}') }] });
+  const literalRead = spawnSync(process.execPath, [SCRIPT, 'read'], {
+    cwd: literal.root,
+    env: standaloneEnv({ GIT_LITERAL_PATHSPECS: '1' }),
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 20_000,
+    killSignal: 'SIGKILL',
+  });
+  assert.equal(literalRead.status, 0, literalRead.stderr);
+  assert.deepEqual(JSON.parse(literalRead.stdout).reuse.tools.map((e) => e.id), ['knip']);
+  assert.equal(runCli(literal.root, ['write'], JSON.stringify({ tools: [{ id: 'knip', tree: true }] }), { GIT_LITERAL_PATHSPECS: '1' }), 0);
   assert.equal(runCli(repo().root, ['write'], 'no json'), 2);
   const outside = tempDir('no-repo-');
   // The ceiling stops git from finding a repository above the temp folder.
