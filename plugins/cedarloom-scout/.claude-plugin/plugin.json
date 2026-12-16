@@ -1,0 +1,13 @@
+{
+  "name": "cedarloom-scout",
+  "displayName": "CedarLoom Scout",
+  "version": "0.0.0",
+  "description": "Reports upstream changes in a repository's tools and dependencies.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/skills#readme",
+  "repository": "https://github.com/CedarLoom/skills",
+  "license": "MIT"
+}
