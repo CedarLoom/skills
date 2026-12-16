@@ -25,3 +25,5 @@ export function referencePath(skill: string, file: string): string {
   if (!REL_FILE.test(file) || file.split('/').includes('..')) throw new Error(`Invalid reference path: ${file}`);
   return join(skillsDir, skill, 'references', file);
 }
+
+export const riskClassesReferencePath: string = referencePath('spec', 'risk-classes.md');
