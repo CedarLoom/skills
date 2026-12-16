@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { importErrors } from '../.github/scripts/imports-check.mjs';
+import { validateAgentPluginManifest, validateCodexMarketplace } from '../.github/scripts/manifests.mjs';
+import { lintSkill, skillNameErrors } from '../.github/scripts/skill-lint.mjs';
+import { tsconfigErrors } from '../.github/scripts/tsconfig-check.mjs';
+
+test('validateAgentPluginManifest enforces Agent Plugins 1.0 closed schema', () => {
+  const valid = {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    name: 'cedarloom-skills',
+    version: '0.1.0',
+    description: 'Portable skills.',
+    author: { name: 'CedarLoom', url: 'https://github.com/CedarLoom' },
+    license: 'MIT',
+  };
+  assert.deepEqual(validateAgentPluginManifest(valid), []);
+
+  const bad = { ...valid, unknownKey: true, name: 'Bad--Name' };
+  const errs = validateAgentPluginManifest(bad);
+  assert.ok(errs.some((e) => e.includes('unrecognized key "unknownKey"')));
+  assert.ok(errs.some((e) => e.includes('name must be')));
+});
+
+test('validateCodexMarketplace enforces strict keys and existing local path', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-codex-market-'));
+  try {
+    const valid = {
+      name: 'cedarloom-skills',
+      interface: { displayName: 'CedarLoom Skills' },
+      plugins: [{
+        name: 'cedarloom-skills',
+        source: { source: 'local', path: '.' },
+        policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
+        category: 'Development',
+      }],
+    };
+    assert.deepEqual(validateCodexMarketplace(valid, dir), []);
+
+    const bad = {
+      ...valid,
+      extraTop: 1,
+      plugins: [{
+        name: 'cedarloom-skills',
+        description: 'not allowed in strict codex entry',
+        source: { source: 'local', path: './plugins/missing' },
+        policy: { installation: 'INVALID' },
+      }],
+    };
+    const errs = validateCodexMarketplace(bad, dir);
+    assert.ok(errs.some((e) => e.includes('unrecognized key "extraTop"')));
+    assert.ok(errs.some((e) => e.includes('unrecognized key "description"')));
+    assert.ok(errs.some((e) => e.includes('does not exist')));
+    assert.ok(errs.some((e) => e.includes('invalid policy.installation')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('importErrors allows node:* and lib/ or same-plugin imports, rejects external and cross-plugin imports', () => {
+  assert.deepEqual(
+    importErrors('plugins/cedarloom-audit/skills/audit/scripts/token-budget.mts', `
+      import { readFileSync } from 'node:fs';
+      import { GIT } from '../../../../../lib/git.mts';
+      import { help } from '../../../../../lib/help.mts';
+      import { localHelper } from './local.mts';
+    `),
+    [],
+  );
+
+  const bad = importErrors('plugins/cedarloom-audit/skills/audit/scripts/token-budget.mts', `
+    import yaml from 'yaml';
+    import { x } from '../../../../cedarloom-scout/skills/scout/scripts/scout.mts';
+  `);
+  assert.equal(bad.length, 2);
+  assert.ok(bad[0].includes('disallowed external import "yaml"'));
+  assert.ok(bad[1].includes('must stay in plugins/cedarloom-audit/ or lib/'));
+
+  const badLib = importErrors('lib/git.mts', `import { x } from '../plugins/cedarloom-skills/a.mts';`);
+  assert.equal(badLib.length, 1);
+  assert.ok(badLib[0].includes('lib/ module imports outside lib/'));
+});
+
+test('lintSkill validates Agent Skills layout, front matter, references, openai.yaml and --help', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-lint-test-'));
+  try {
+    const skillDir = join(dir, 'demo-skill');
+    mkdirSync(join(skillDir, 'agents'), { recursive: true });
+    mkdirSync(join(skillDir, 'references'), { recursive: true });
+    mkdirSync(join(skillDir, 'scripts'), { recursive: true });
+
+    writeFileSync(
+      join(skillDir, 'SKILL.md'),
+      '---\nname: demo-skill\ndescription: "Runs a demo check. Use when testing skill validation."\n---\n# Demo\n\nSee [guide](references/guide.md).\n',
+    );
+    writeFileSync(join(skillDir, 'references/guide.md'), '# Guide\n\nBack to [SKILL.md](../SKILL.md).\n');
+    writeFileSync(
+      join(skillDir, 'agents/openai.yaml'),
+      'interface:\n  display_name: "Demo Skill"\n  short_description: "Runs a demo check."\npolicy:\n  allow_implicit_invocation: true\n',
+    );
+    writeFileSync(
+      join(skillDir, 'scripts/tool.mts'),
+      '// Usage: node tool.mts\nif (process.argv[2] === "--help") { console.log("Usage: node tool.mts"); process.exit(0); }\n',
+    );
+
+    const ok = lintSkill(skillDir);
+    assert.deepEqual(ok.errors, []);
+
+    // Add a disallowed file and break description to confirm errors trigger.
+    writeFileSync(join(skillDir, 'extra.txt'), 'nope');
+    writeFileSync(join(skillDir, 'SKILL.md'), '---\nname: wrong\ndescription: "Helps you do things."\n---\n# Demo\n');
+    const bad = lintSkill(skillDir);
+    assert.ok(bad.errors.some((e) => e.includes('name must be demo-skill')));
+    assert.ok(bad.errors.some((e) => e.includes('Use when')));
+    assert.ok(bad.errors.some((e) => e.includes('third person')));
+    assert.ok(bad.errors.some((e) => e.includes('a skill folder holds only')));
+
+    assert.ok(skillNameErrors(['plugins/a/skills/review']).some((e) => e.includes('built-in command')));
+    assert.ok(skillNameErrors(['plugins/a/skills/foo', 'plugins/b/skills/foo']).some((e) => e.includes('used by')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('tsconfigErrors enforces strict and required extra flags', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-tsconfig-test-'));
+  try {
+    const good = join(dir, 'tsconfig.json');
+    writeFileSync(good, JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        noUncheckedIndexedAccess: true,
+        exactOptionalPropertyTypes: true,
+        noImplicitOverride: true,
+        noFallthroughCasesInSwitch: true,
+      },
+    }));
+    assert.deepEqual(tsconfigErrors(good, dir), []);
+
+    const bad = join(dir, 'tsconfig.bad.json');
+    writeFileSync(bad, JSON.stringify({ compilerOptions: { strict: true, noImplicitAny: false } }));
+    const errs = tsconfigErrors(bad, dir);
+    assert.ok(errs.some((e) => e.includes('noImplicitAny')));
+    assert.ok(errs.some((e) => e.includes('noUncheckedIndexedAccess')));
+    assert.ok(errs.some((e) => e.includes('exactOptionalPropertyTypes')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

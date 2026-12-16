@@ -1,0 +1,154 @@
+name: Checks
+
+# `checks` is the required check, a gate over the parallel jobs it needs.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks-core:
+    if: github.repository == 'CedarLoom/skills'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image digest is bumped by hand: Dependabot does not read `run:` lines.
+      - name: actionlint
+        run: docker run --rm -v "$PWD":/repo -w /repo docker.io/rhysd/actionlint@sha256:9d36088643581e728c969f35141f88139fec77280b2be23c1f66f8e40e1025e7 -color # 1.7.12
+      - name: REUSE
+        run: docker run --rm -v "$PWD":/data:ro -w /data docker.io/fsfe/reuse@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 lint # 6.3.0
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.31.1
+          advanced-security: false
+          inputs: .github
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Install TypeScript toolchain
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Core checks and import boundary
+        run: |
+          node .github/scripts/check.mjs --only core
+          node .github/scripts/check.mjs --imports
+
+  plugin-checks:
+    if: github.repository == 'CedarLoom/skills'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Install Claude Code
+        working-directory: .github/claude-code
+        # No install scripts: put the runner platform binary directory on PATH directly.
+        run: npm ci --ignore-scripts --no-audit --no-fund && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
+      - name: Validate plugins, schemas and marketplaces
+        run: |
+          shopt -s failglob
+          for dir in plugins/*/; do
+            claude plugin validate "$dir" --strict
+          done
+          claude plugin validate .
+          node .github/scripts/check.mjs --only manifests
+      - name: Validation fixtures
+        run: node --test .github/scripts/plugin-validate.test.mjs
+      - name: Install each plugin into an empty config
+        run: node --test .github/scripts/plugin-install.test.mjs
+
+  tests:
+    if: github.repository == 'CedarLoom/skills'
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22.18.0 is the lowest Node.js that strips TypeScript types by default.
+        node: ['26.13.0', '22.18.0']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Unit tests without cedarloom on PATH
+        run: node --test test/*.test.mjs
+
+  pack:
+    if: github.repository == 'CedarLoom/skills'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Install TypeScript toolchain
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Pack dry-run and tarball smoke test
+        run: |
+          npm pack --dry-run
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP"/cedarloom-skills-*.tgz -C "$RUNNER_TEMP/unpacked"
+          node -e "import('$RUNNER_TEMP/unpacked/package/dist/index.mjs').then((m) => { if (typeof m.detectCedarLoom !== 'function' || typeof m.help !== 'function' || typeof m.trackedAt !== 'function') process.exit(1); })"
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::working tree is dirty after npm pack"
+            git status --short
+            exit 1
+          fi
+
+  # Required check: passes when all parallel jobs pass.
+  checks:
+    if: always() && github.repository == 'CedarLoom/skills'
+    needs: [checks-core, plugin-checks, tests, pack]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every needed job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do
+            if [ "$r" != success ]; then echo "::error::a needed job ended as $r"; exit 1; fi
+          done
+
+  dependency-review:
+    if: github.repository == 'CedarLoom/skills' && github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
