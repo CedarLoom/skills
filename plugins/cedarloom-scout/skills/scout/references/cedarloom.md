@@ -1,6 +1,6 @@
 # CedarLoom integration
 
-Load this reference only when the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1` is set). Standalone runs follow [SKILL.md](../SKILL.md) alone.
+Load this reference only when the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLoom SessionStart line, or `cedarloom` on `PATH`). Standalone runs follow [SKILL.md](../SKILL.md) alone.
 
 ## Session config discovery
 

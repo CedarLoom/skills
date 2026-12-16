@@ -79,7 +79,7 @@ test('parseSources reads the three source forms, the required marker, the watch 
 });
 
 test('parseSources refuses a source a shell or a fetch could misread', () => {
-  for (const where of ['`a/b` `../secret`', '`a/b; rm -rf ~` releases', 'http://example.com', 'https://localhost/x', 'https://localhost./x', 'https://127.0.0.1/x', 'https://[::1]/x', 'file:///etc/passwd']) {
+  for (const where of ['`a/b` `../secret`', '`../evil` releases', '`a/..` `CHANGELOG.md`', '`./a` releases', '`a/.` releases', '`a/b; rm -rf ~` releases', 'http://example.com', 'https://localhost/x', 'https://localhost./x', 'https://127.0.0.1/x', 'https://[::1]/x', 'file:///etc/passwd']) {
     assert.throws(() => parseSources(`## Sources\n- \`x\` required: X, ${where}`), BadInput, where);
   }
 });

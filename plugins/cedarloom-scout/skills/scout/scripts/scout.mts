@@ -19,7 +19,7 @@ export type Item = { kind: 'dependency' | 'action' | 'image' | 'program'; name: 
 
 const BASE = '.cedarloom/scout';
 const ID = /^[a-z0-9][a-z0-9-]*$/;
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const REPO = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/;
 const FILE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*(\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$/;
 const LINE = /^- `([^`]+)` (required|proposed): (.+), (\S.*)$/;
 
