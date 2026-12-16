@@ -22,6 +22,7 @@
       "import": "./dist/detect.mjs"
     },
     "./skills/*": "./skills/*",
+    "./references/risk-classes.md": "./skills/spec/references/risk-classes.md",
     "./package.json": "./package.json"
   },
   "files": [
