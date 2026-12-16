@@ -1,0 +1,153 @@
+name: Release
+
+# Lockstep release-please workflow: keeps one release pull request open on main, creates the
+# GitHub Release on v<x.y.z>, pushes per-plugin `<plugin>--v<x.y.z>` tags, fast-forwards `stable`,
+# and publishes `@cedarloom/skills` to npm via OIDC trusted publishing.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release-please:
+    if: ${{ !cancelled() && github.repository == 'CedarLoom/skills' && github.ref == 'refs/heads/main' }}
+    needs: release
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    concurrency:
+      group: ${{ github.workflow }}-release-please
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - id: app-token
+        if: ${{ vars.RELEASE_APP_CLIENT_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - id: rp
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          skip-github-release: true
+
+  release:
+    if: github.repository == 'CedarLoom/skills'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: ${{ github.workflow }}-release-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+    steps:
+      - id: pr
+        name: Find the merged release pull request
+        run: |
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and any(.labels[]; .name == "autorelease: pending"))][0].number // empty')
+          echo "number=$pr" >> "$GITHUB_OUTPUT"
+      - if: ${{ steps.pr.outputs.number != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # zizmor: ignore[artipacked] the job pushes stable and plugin tags with these credentials
+          fetch-depth: 0
+      - id: v
+        if: ${{ steps.pr.outputs.number != '' }}
+        name: Version to release
+        run: |
+          version=$(jq -er '."."' .release-please-manifest.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - if: ${{ steps.pr.outputs.number != '' }}
+        name: Tag and create the GitHub Release
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          notes=$(awk -v v="$VERSION" '/^## /{if (f || !index($0, "[" v "]")) exit; f=1; next} f' CHANGELOG.md)
+          gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
+            gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
+      - if: ${{ steps.pr.outputs.number != '' }}
+        name: Push per-plugin version tags
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          shopt -s nullglob
+          for manifest in plugins/*/.claude-plugin/plugin.json; do
+            name=$(jq -er '.name' "$manifest")
+            tag="${name}--v${VERSION}"
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              continue
+            fi
+            git tag "$tag" "$SHA"
+            git push origin "refs/tags/$tag"
+          done
+      - if: ${{ steps.pr.outputs.number != '' }}
+        name: Move stable to the release tag
+        env:
+          TAG: v${{ steps.v.outputs.version }}
+        run: |
+          git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+          git push origin "refs/tags/$TAG^{commit}:refs/heads/stable"
+      - if: ${{ steps.pr.outputs.number != '' }}
+        name: Mark the release pull request as tagged
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          gh label create 'autorelease: tagged' --repo "$REPO" --color ededed --description 'release-please: release created' --force
+          gh pr edit "$PR" --repo "$REPO" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
+
+  npm:
+    needs: release
+    if: ${{ github.repository == 'CedarLoom/skills' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ${{ github.workflow }}-npm-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Publish @cedarloom/skills
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if npm view "@cedarloom/skills@$VERSION" version 2>/dev/null | grep -q .; then
+            echo "@cedarloom/skills $VERSION is on npm already"
+            exit 0
+          fi
+          npm publish --provenance --access public
+
+  finish:
+    needs: release
+    if: ${{ github.repository == 'CedarLoom/skills' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: LandinHaus/workflows/actions/finish-release@6fe14e791cbdc68042392a4b56dddb51f34a96ba # v0.10.0
+        with:
+          tag: v${{ needs.release.outputs.version }}
