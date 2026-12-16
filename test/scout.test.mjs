@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, cpSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -241,9 +241,16 @@ test('isolated copied skill folder runs scout.mts --help and standalone scan wit
 test('synced lib helpers in scout scripts/lib/ match root lib/ byte-for-byte', () => {
   for (const name of ['git.mts', 'help.mts']) {
     const syncedPath = join(SKILL_DIR, 'scripts/lib', name);
-    assert.equal(lstatSync(syncedPath).isSymbolicLink(), false, `${name} must be a regular file, not a symlink`);
     const canonical = readFileSync(join(ROOT, 'lib', name));
-    const synced = readFileSync(syncedPath);
+    // Open once with O_NOFOLLOW so symlinks fail with ELOOP and no path race exists between check and read.
+    const fd = openSync(syncedPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    let synced;
+    try {
+      assert.equal(fstatSync(fd).isFile(), true, `${name} must be a regular file, not a symlink`);
+      synced = readFileSync(fd);
+    } finally {
+      closeSync(fd);
+    }
     assert.ok(synced.equals(canonical), `scripts/lib/${name} must match lib/${name} byte-for-byte`);
   }
 });
