@@ -11,6 +11,12 @@
       "source": "./plugins/cedarloom-skills",
       "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, backlog, audit and maintain.",
       "category": "development"
+    },
+    {
+      "name": "cedarloom-audit",
+      "source": "./plugins/cedarloom-audit",
+      "description": "Audits instructions, docs, code or doc drift with file and line evidence, token budgets and instruction linting.",
+      "category": "development"
     }
   ]
 }

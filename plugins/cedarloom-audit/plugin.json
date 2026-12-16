@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "cedarloom-audit",
+  "version": "0.0.0",
+  "description": "Audits instructions, docs, code or doc drift with file and line evidence, token budgets and instruction linting.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/skills#readme",
+  "repository": "https://github.com/CedarLoom/skills",
+  "license": "MIT",
+  "keywords": [
+    "agent-skills",
+    "audit",
+    "token-budget",
+    "lint",
+    "cedarloom"
+  ]
+}
