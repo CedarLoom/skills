@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.1.0 (2026-12-16)
+
+
+### Features
+
+* **audit:** port audit skill, token-budget.mts and generic instruction linter ([#15](https://github.com/CedarLoom/skills/issues/15)) ([36c6709](https://github.com/CedarLoom/skills/commit/36c6709edf1db224bbacb00f474e97c565ec2259))
+* **backlog:** port backlog skill with standalone tracker core ([#21](https://github.com/CedarLoom/skills/issues/21)) ([17f94b8](https://github.com/CedarLoom/skills/commit/17f94b890341bd8dfc82c96ca73f435eeb1b58fa))
+* **kaizen:** port kaizen skill, standalone mishap log and mishap hook ([#16](https://github.com/CedarLoom/skills/issues/16)) ([15d36af](https://github.com/CedarLoom/skills/commit/15d36af274afbad6c1ff6d28e6fac5ccc13dc622))
+* **maintain:** port maintain skill and knowledge.mts to CedarLoom/skills ([#19](https://github.com/CedarLoom/skills/issues/19)) ([0df473c](https://github.com/CedarLoom/skills/commit/0df473c6da94886afe993f28ec82eb3bf788d169))
+* **refine:** add /refine single-ticket refinement skill ([#20](https://github.com/CedarLoom/skills/issues/20)) ([63cac6e](https://github.com/CedarLoom/skills/commit/63cac6e1fdf58a926949e1d15d898932c95670a3))
+* **repo:** scaffold CedarLoom/skills manifests, shared helpers, CI and release workflow ([#12](https://github.com/CedarLoom/skills/issues/12)) ([c72b913](https://github.com/CedarLoom/skills/commit/c72b913a6602758acea5c788400122952d9dd450))
+* **research:** port research skill to CedarLoom/skills ([#13](https://github.com/CedarLoom/skills/issues/13)) ([a1a0934](https://github.com/CedarLoom/skills/commit/a1a0934d647c1b2f4ab35a6d34c1172d0c75edd9))
+* **scout:** port scout skill to CedarLoom/skills ([#17](https://github.com/CedarLoom/skills/issues/17)) ([8f199aa](https://github.com/CedarLoom/skills/commit/8f199aae4a265f27ef396936c82e72441f1714db))
+* **spec:** port spec skill and canonical risk-class rules reference ([#14](https://github.com/CedarLoom/skills/issues/14)) ([090f64f](https://github.com/CedarLoom/skills/commit/090f64faf49018eee34d80a742641e340c40c89f))
+
+
+### Documentation
+
+* **readme:** add Acknowledgements section ([#11](https://github.com/CedarLoom/skills/issues/11)) ([f6ea587](https://github.com/CedarLoom/skills/commit/f6ea587fb2313e7994cc7a4f2bcc368c949d08ea))
