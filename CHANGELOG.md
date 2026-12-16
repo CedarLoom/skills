@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/CedarLoom/skills/compare/v0.1.0...v0.1.1) (2026-12-16)
+
+
+### Bug fixes
+
+* **ci:** remove Docker Hub pulls from checks workflow ([#24](https://github.com/CedarLoom/skills/issues/24)) ([2325080](https://github.com/CedarLoom/skills/commit/23250808eeddd3508fb48e4abbc4782314e2748a))
+
 ## 0.1.0 (2026-12-16)
 
 

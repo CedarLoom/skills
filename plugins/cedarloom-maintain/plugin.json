@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "cedarloom-maintain",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Runs full, incremental, targeted, recurring or audit-only repository optimization and hardening passes with a local coverage ledger.",
   "author": {
     "name": "CedarLoom",
