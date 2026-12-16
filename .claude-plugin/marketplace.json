@@ -19,6 +19,12 @@
       "category": "development"
     },
     {
+      "name": "cedarloom-kaizen",
+      "source": "./plugins/cedarloom-kaizen",
+      "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
+      "category": "development"
+    },
+    {
       "name": "cedarloom-scout",
       "source": "./plugins/cedarloom-scout",
       "description": "Reports upstream changes in a repository's tools and dependencies.",
