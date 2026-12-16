@@ -1,7 +1,7 @@
 {
   "name": "cedarloom-audit",
   "displayName": "CedarLoom Audit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Audits instructions, docs, code or doc drift with file and line evidence, token budgets and instruction linting.",
   "author": {
     "name": "CedarLoom",

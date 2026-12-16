@@ -1,7 +1,7 @@
 {
   "name": "cedarloom-backlog",
   "displayName": "CedarLoom Backlog",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Evidence-based issue backlog cleanup across gh, glab, tea, fj, az, acli or pasted exports with a local ledger, panel, spec and ready checks.",
   "author": {
     "name": "CedarLoom",
