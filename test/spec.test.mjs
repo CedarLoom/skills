@@ -66,6 +66,12 @@ test('spec SKILL.md loads standalone without cedarloom on PATH', () => {
     assert.ok(skillText.includes(`(${ref})`), `SKILL.md must link ${ref}`);
   }
   assert.match(skillText, /When CedarLoom is active.*cedarloom\.md/);
+  const cedarloomLoad = skillText.indexOf('When CedarLoom is active');
+  const initialRisk = skillText.indexOf('initial `Risk:` line');
+  const shortcut = skillText.indexOf('needs no spec');
+  const firstStep = skillText.indexOf('1. **Questions.**');
+  assert.ok(cedarloomLoad >= 0 && cedarloomLoad < initialRisk, 'CedarLoom risk floors load before the initial Risk line');
+  assert.ok(initialRisk < shortcut && shortcut < firstStep, 'initial Risk line and routine shortcut precede the steps');
   assert.doesNotMatch(skillText, /\.\.\/workflow\//);
 });
 
