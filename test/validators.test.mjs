@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -107,6 +107,19 @@ test('scanImports enforces byte-for-byte parity between scripts/lib/ copies and 
     writeFileSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/extra.mts'), 'export const extra = 1;\n');
     const orphan = scanImports(dir).errors;
     assert.ok(orphan.some((e) => e.includes('no canonical helper at lib/extra.mts')));
+
+    // Dangling symlink in scripts/lib/ reports a clean error instead of throwing ENOENT.
+    rmSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/extra.mts'));
+    rmSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/help.mts'));
+    symlinkSync(join(dir, 'does-not-exist.mts'), join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/help.mts'));
+    const dangling = scanImports(dir).errors;
+    assert.ok(dangling.some((e) => e.includes('must be a regular synced copy of lib/help.mts, not a symlink')));
+
+    // Symlinked scripts/lib directory is rejected rather than skipped.
+    rmSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib'), { recursive: true, force: true });
+    symlinkSync(join(dir, 'lib'), join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib'));
+    const linkedDir = scanImports(dir).errors;
+    assert.ok(linkedDir.some((e) => e.includes('must be a directory of regular synced copies, not a symlink')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

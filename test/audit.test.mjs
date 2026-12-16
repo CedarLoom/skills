@@ -304,6 +304,21 @@ test('token-budget: symlinked config is neither read nor written', () => {
   symlinkSync(emptyOutside, join(atFolder, '.github'));
   assert.throws(() => tb(atFolder, 'baseline', '--write'));
   assert.deepEqual(readdirSync(emptyOutside), []);
+
+  // Dangling symlink at .github/token-budget.json is rejected by both loadConfig and saveConfig.
+  const dangling = budgetRepo();
+  mkdirSync(join(dangling, '.github'));
+  symlinkSync(join(emptyOutside, 'created-outside.json'), join(dangling, '.github/token-budget.json'));
+  assert.throws(() => loadConfig(dangling), /a symlink or in a symlinked folder: not read/);
+  assert.throws(() => tb(dangling, 'baseline', '--write'), /a symlink or in a symlinked folder: not read/);
+  assert.deepEqual(readdirSync(emptyOutside), []);
+});
+
+test('token-budget: missing option values return usage error exit 2', () => {
+  const out = [];
+  assert.equal(runBudget(['baseline', '--write', '--root'], (l) => out.push(l)), 2);
+  assert.equal(runBudget(['check', '--against'], (l) => out.push(l)), 2);
+  assert.equal(runBudget(['cut', '--plan'], (l) => out.push(l)), 2);
 });
 
 test('token-budget: git calls ignore caller GIT_* repo variables and fail closed on corrupt git repo', () => {
@@ -404,6 +419,19 @@ test('lint: excludes CedarLoom scorerOf rubric linting', () => {
   const result = lint(lintRepo({ '.cedarloom/scorers/a/scorer.md': scorer, 'scorers/b/scorer.md': scorer }));
   assert.equal(result.files, 0);
   assert.deepEqual(result.findings, []);
+});
+
+test('lint: ignores settings, hook, and package.json symlinks pointing outside the repository', () => {
+  const outside = tempDir('lint-outside-');
+  writeFileSync(join(outside, 'secret.txt'), 'TOP_SECRET_MARKER_NOT_JSON\n');
+  const root = lintRepo({ 'AGENTS.md': 'Rules.\n' });
+  mkdirSync(join(root, '.claude'), { recursive: true });
+  symlinkSync(join(outside, 'secret.txt'), join(root, '.claude/settings.json'));
+  symlinkSync(join(outside, 'secret.txt'), join(root, 'package.json'));
+
+  const result = lint(root);
+  assert.deepEqual(result.findings, []);
+  assert.doesNotMatch(JSON.stringify(result), /TOP_SECRET_MARKER/);
 });
 
 test('lint: exits 1 on error, 0 on warnings alone, 2 on usage error, and --json prints structured report', () => {

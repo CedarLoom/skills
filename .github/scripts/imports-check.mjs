@@ -106,6 +106,7 @@ export function importErrors(relPath, text) {
 }
 
 const SYNCED_LIB = /^plugins\/[^/]+\/skills\/[^/]+\/scripts\/lib\/(.+)$/;
+const SYNCED_LIB_DIR = /^plugins\/[^/]+\/skills\/[^/]+\/scripts\/lib$/;
 
 // Verify every synced helper under plugins/*/skills/*/scripts/lib/ matches root lib/<name> byte-for-byte.
 export function syncedLibErrors(root, files) {
@@ -137,7 +138,7 @@ export function syncedLibErrors(root, files) {
   return errors;
 }
 
-function walkCode(root, relDir) {
+function walkCode(root, relDir, symlinkDirs = []) {
   let entries;
   try {
     entries = readdirSync(join(root, relDir), { withFileTypes: true });
@@ -149,16 +150,30 @@ function walkCode(root, relDir) {
   for (const entry of entries) {
     if (entry.name === 'node_modules' || entry.name === 'test') continue;
     const rel = `${relDir}/${entry.name}`;
-    if (entry.isDirectory()) files.push(...walkCode(root, rel));
-    else if ((entry.isFile() || entry.isSymbolicLink()) && CODE.test(entry.name)) files.push(rel);
+    if (entry.isDirectory()) {
+      files.push(...walkCode(root, rel, symlinkDirs));
+    } else if (entry.isSymbolicLink()) {
+      if (SYNCED_LIB_DIR.test(rel)) symlinkDirs.push(rel);
+      else if (CODE.test(entry.name)) files.push(rel);
+    } else if (entry.isFile() && CODE.test(entry.name)) {
+      files.push(rel);
+    }
   }
   return files;
 }
 
 export function scanImports(root = ROOT) {
-  const files = [...walkCode(root, 'lib'), ...walkCode(root, 'plugins')].sort();
+  const symlinkDirs = [];
+  const files = [...walkCode(root, 'lib', symlinkDirs), ...walkCode(root, 'plugins', symlinkDirs)].sort();
   const errors = [
-    ...files.flatMap((rel) => importErrors(rel, readFileSync(join(root, rel), 'utf8'))),
+    ...symlinkDirs.sort().map((rel) => `${rel}: must be a directory of regular synced copies, not a symlink`),
+    ...files.flatMap((rel) => {
+      const full = join(root, rel);
+      if (lstatSync(full).isSymbolicLink()) {
+        return SYNCED_LIB.test(rel) ? [] : [`${rel}: plugin or lib source file must not be a symlink`];
+      }
+      return importErrors(rel, readFileSync(full, 'utf8'));
+    }),
     ...syncedLibErrors(root, files),
   ];
   return { files, errors };

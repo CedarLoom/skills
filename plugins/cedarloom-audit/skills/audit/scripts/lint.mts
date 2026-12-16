@@ -11,7 +11,7 @@ import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repoFiles } from './lib/git.mts';
 import { help } from './lib/help.mts';
-import { AGENT, COMMAND, deadRefs, importsOf, linesOf, links, loadConfig, PLUGIN_ROOT, prose, RULE, scope, SKILL, type Config } from './token-budget.mts';
+import { AGENT, COMMAND, deadRefs, importsOf, inRepo, linesOf, links, loadConfig, PLUGIN_ROOT, prose, RULE, scope, SKILL, type Config } from './token-budget.mts';
 
 const USAGE = `node lint.mts [<repository folder>] [--json]
   checks the agent instruction files of the folder (the current one by default); --json prints
@@ -308,7 +308,6 @@ function hooksFindings(root: string, file: string, text: string, hooks: unknown,
 }
 
 const outside = (path: string) => /^\.\.(?:\/|$)/.test(path);
-const isFile = (root: string, path: string) => Boolean(statSync(join(root, path), { throwIfNoEntry: false })?.isFile());
 
 // The plugin folders: each with a manifest, and each plugins/<name>, which Claude Code loads without one.
 const pluginDirs = (files: string[]) => [...new Set(files.flatMap((p) => /(^|\/)\.claude-plugin\/plugin\.json$/.test(p) ? [posix.dirname(posix.dirname(p))] : /^plugins\/[^/]+(?=\/)/.exec(p) ?? []))].sort();
@@ -326,14 +325,14 @@ function hookFindings(root: string, files: string[], plugins: string[]): [string
     out.push(...found);
     return { text, value };
   };
-  for (const file of ['.claude/settings.json', '.claude/settings.local.json'].filter((p) => isFile(root, p))) {
+  for (const file of ['.claude/settings.json', '.claude/settings.local.json'].filter((p) => inRepo(root, p))) {
     const { text, value } = load(file);
     if (isRecord(value)) out.push(...hooksFindings(root, file, text, value['hooks'], '', 'CLAUDE_PROJECT_DIR'));
   }
   const loaded = new Set<string>();
   for (const dir of plugins) {
     const hooksFile = (file: string) => {
-      if (loaded.has(file)) return;
+      if (loaded.has(file) || !inRepo(root, file)) return;
       loaded.add(file);
       const { text, value } = load(file);
       if (isRecord(value)) out.push(...hooksFindings(root, file, text, value['hooks'], dir, 'CLAUDE_PLUGIN_ROOT'));
@@ -341,7 +340,7 @@ function hookFindings(root: string, files: string[], plugins: string[]): [string
     const standard = posix.join(dir, 'hooks/hooks.json');
     if (files.includes(standard)) hooksFile(standard);
     const manifest = posix.join(dir, '.claude-plugin/plugin.json');
-    if (!files.includes(manifest)) continue;
+    if (!files.includes(manifest) || !inRepo(root, manifest)) continue;
     const { text, value } = load(manifest);
     const entries = isRecord(value) ? [value['hooks']].flat() : [];
     for (const entry of entries) {
@@ -349,7 +348,7 @@ function hookFindings(root: string, files: string[], plugins: string[]): [string
       if (typeof entry !== 'string') continue;
       const path = posix.join(dir, entry);
       if (outside(path)) continue;
-      if (isFile(root, path)) hooksFile(path);
+      if (inRepo(root, path)) hooksFile(path);
       else out.push(error('hook-script', manifest, jsonLine(text, entry), `hooks file ${path} not found`));
     }
   }
@@ -371,7 +370,7 @@ function packages(root: string, files: string[]) {
   const scripts = new Set<string>();
   const managers = new Set<string>();
   const own = files.filter((p) => !/(^|\/)node_modules\//.test(p));
-  for (const file of own.filter((p) => posix.basename(p) === 'package.json')) {
+  for (const file of own.filter((p) => posix.basename(p) === 'package.json' && inRepo(root, p))) {
     let value: unknown;
     // A package.json is no instruction file: one that does not parse, such as a template or a test fixture, adds nothing.
     try { value = JSON.parse(readFileSync(join(root, file), 'utf8').replace(/^\uFEFF/, '')); } catch { continue; }

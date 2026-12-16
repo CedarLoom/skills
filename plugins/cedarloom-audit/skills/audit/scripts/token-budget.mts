@@ -2,7 +2,7 @@
 // Token budget for instruction files and docs: estimated tokens per file, protected spans, cuts by line range, dead references.
 // Usage: node token-budget.mts <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
 import { createHash } from 'node:crypto';
-import { closeSync, constants, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isIgnored, repoFiles } from './lib/git.mts';
@@ -117,10 +117,13 @@ function globMatcher(glob: string) {
   };
 }
 
+const NOFOLLOW = constants.O_NOFOLLOW || 0;
+
 // The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file. Never read through
 // a link at the config or its folder, for the reason saveConfig gives.
 export function loadConfig(root: string) {
   const file = join(root, CONFIG);
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
   let raw: RawConfig = {};
   let realFile: string | undefined;
   try {
@@ -130,7 +133,7 @@ export function loadConfig(root: string) {
   }
   if (realFile !== undefined) {
     if (realFile !== join(realpathSync(root), CONFIG)) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
-    const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const fd = openSync(file, constants.O_RDONLY | NOFOLLOW);
     try { raw = JSON.parse(readFileSync(fd, 'utf8')) as RawConfig; } finally { closeSync(fd); }
   }
   // A protect entry names its file as measure does (`./AGENTS.md` is `AGENTS.md`), so that the guard finds the file a cut changes.
@@ -140,16 +143,18 @@ export function loadConfig(root: string) {
 
 // Never through a link at the config or its folder: a repository could point either at a file outside it.
 function saveConfig(root: string, raw: RawConfig) {
-  const dir = dirname(join(root, CONFIG));
+  const file = join(root, CONFIG);
+  const dir = dirname(file);
   mkdirSync(dir, { recursive: true });
   if (realpathSync(dir) !== join(realpathSync(root), dirname(CONFIG))) throw new Error(`${dirname(CONFIG)}: a symlink or in a symlinked folder: not written`);
-  const fd = openSync(join(root, CONFIG), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not written`);
+  const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NOFOLLOW, 0o644);
   try { writeFileSync(fd, `${JSON.stringify(raw, null, 2)}\n`); } finally { closeSync(fd); }
 }
 
 // Whether `path` resolves, links followed, to a regular file of the repository: a tracked link can point anywhere, a FIFO would hang the read.
 // A link's target must be a file git could list too, so that no link reads .git or an ignored file such as .env.
-function inRepo(root: string, path: string) {
+export function inRepo(root: string, path: string) {
   try {
     const top = realpathSync(root);
     const real = realpathSync(join(root, path));
@@ -692,12 +697,15 @@ export function check(root: string, cfg: Config, against?: Measure, budgetOnly =
   return { ok: failures.length === 0, failures, warnings, text: out.join('\n'), total: now.total };
 }
 
-function options(argv: string[]) {
+function options(argv: string[]): Options | { error: string } {
   const opts: Options = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    if (['--root', '--plan', '--against'].includes(arg)) (opts as Record<string, unknown>)[arg.slice(2)] = argv[++i];
-    else if (arg.startsWith('--')) (opts as Record<string, unknown>)[arg.slice(2)] = true;
+    if (['--root', '--plan', '--against'].includes(arg)) {
+      const value = argv[++i];
+      if (!value || value.startsWith('--')) return { error: `${arg} requires a value` };
+      (opts as Record<string, unknown>)[arg.slice(2)] = value;
+    } else if (arg.startsWith('--')) (opts as Record<string, unknown>)[arg.slice(2)] = true;
     else opts._.push(arg);
   }
   return opts;
@@ -706,6 +714,10 @@ function options(argv: string[]) {
 export function run(argv: string[], print: (line: string) => void = console.log) {
   const [command, ...rest] = argv;
   const opts = options(rest);
+  if ('error' in opts) {
+    print(`${opts.error}\n\n${USAGE}`);
+    return 2;
+  }
   const root = resolve(opts.root ?? '.');
   const cfg = loadConfig(root);
   if (command === 'measure') {
@@ -746,7 +758,12 @@ export function run(argv: string[], print: (line: string) => void = console.log)
     for (const file of changed) print(`error: ${file}: the file changed since the plan was checked; measure again`);
     if (changed.length) return 1;
     for (const [file, text] of Object.entries(p.contents)) {
-      const fd = openSync(join(root, file), constants.O_WRONLY | constants.O_TRUNC | constants.O_NOFOLLOW);
+      const target = join(root, file);
+      if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink() || realpathSync(target) !== join(realpathSync(root), file)) {
+        print(`error: ${file}: a symlink or in a symlinked folder: cut the file it points to`);
+        return 1;
+      }
+      const fd = openSync(target, constants.O_WRONLY | constants.O_TRUNC | NOFOLLOW);
       try { writeFileSync(fd, text); } finally { closeSync(fd); }
     }
     print(`${p.rows.length} cuts written; run check`);
