@@ -29,6 +29,18 @@
       "category": "Development"
     },
     {
+      "name": "cedarloom-backlog",
+      "source": {
+        "source": "local",
+        "path": "./plugins/cedarloom-backlog"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Development"
+    },
+    {
       "name": "cedarloom-kaizen",
       "source": {
         "source": "local",
