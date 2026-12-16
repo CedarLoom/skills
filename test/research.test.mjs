@@ -55,7 +55,6 @@ test('standalone SKILL.md has no unconditional CedarLoom references and links re
   assert.match(refText, /cedarloom:workflow/);
   assert.match(refText, /\blight\b/);
   assert.match(refText, /cedarloom:research/);
-  assert.match(refText, /cedarloom:gather/);
   assert.match(refText, /cedarloom:verify/);
 });
 

@@ -3,6 +3,6 @@
 Load this reference only when session context includes `CedarLoom: active (...)`. These steps extend [SKILL.md](../SKILL.md) with CedarLoom workflow, agent, and model-role hooks.
 
 - **Non-research items (`workflow`):** An item of another kind in the task runs by its own flow of the `cedarloom:workflow` skill.
-- **Parallel research and read-only lookups (`light` role):** Run parallel independent items as the CedarLoom `research` subagent (`cedarloom:research`, as your host notes name it) on the `light` model role from the SessionStart model line. Route quick read-only repository or log lookups to `cedarloom:gather` on the `light` model role.
+- **Parallel research (`light` role):** Run parallel independent items as the CedarLoom `research` subagent (`cedarloom:research`, as your host notes name it) on the `light` model role from the SessionStart model line.
 - **Shared scratch folder:** Place scratch files and spikes in a task-named subfolder of the session's scratch folder, never at its top level. Name each subagent's own subfolder in its brief because agents of one session share the scratch folder.
 - **Critical claim check (`verify`):** Before a critical change builds on the answer, run a fresh `cedarloom:verify` subagent on the verifier model role to check each claim against its cited source and confidence. Skip this check when the answer already records a `cedarloom:verify` check of its current text.
