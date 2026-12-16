@@ -27,6 +27,12 @@
       "source": "./plugins/cedarloom-kaizen"
     },
     {
+      "name": "cedarloom-research",
+      "description": "Researches a question or items, citing a source and a confidence per claim.",
+      "version": "0.0.0",
+      "source": "./plugins/cedarloom-research"
+    },
+    {
       "name": "cedarloom-scout",
       "description": "Reports upstream changes in a repository's tools and dependencies.",
       "version": "0.0.0",

@@ -1,0 +1,13 @@
+{
+  "name": "cedarloom-research",
+  "displayName": "CedarLoom Research",
+  "version": "0.0.0",
+  "description": "Researches a question or items, citing a source and a confidence per claim.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/skills#readme",
+  "repository": "https://github.com/CedarLoom/skills",
+  "license": "MIT"
+}
