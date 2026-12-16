@@ -19,6 +19,12 @@
       "description": "Audits instructions, docs, code or doc drift with file and line evidence, token budgets and instruction linting.",
       "version": "0.0.0",
       "source": "./plugins/cedarloom-audit"
+    },
+    {
+      "name": "cedarloom-scout",
+      "description": "Reports upstream changes in a repository's tools and dependencies.",
+      "version": "0.0.0",
+      "source": "./plugins/cedarloom-scout"
     }
   ]
 }
