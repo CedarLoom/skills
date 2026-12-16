@@ -133,6 +133,7 @@ test('tsconfigErrors enforces strict and required extra flags', () => {
       compilerOptions: {
         strict: true,
         noUncheckedIndexedAccess: true,
+        exactOptionalPropertyTypes: true,
         noImplicitOverride: true,
         noFallthroughCasesInSwitch: true,
       },
@@ -144,6 +145,7 @@ test('tsconfigErrors enforces strict and required extra flags', () => {
     const errs = tsconfigErrors(bad, dir);
     assert.ok(errs.some((e) => e.includes('noImplicitAny')));
     assert.ok(errs.some((e) => e.includes('noUncheckedIndexedAccess')));
+    assert.ok(errs.some((e) => e.includes('exactOptionalPropertyTypes')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

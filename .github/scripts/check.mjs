@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { GIT, NO_FSMONITOR } from '../../lib/git.mts';
+import { GIT, NO_FSMONITOR, gitEnv } from '../../lib/git.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const CI = Boolean(process.env.CI);
@@ -74,7 +74,14 @@ function run(commands, outPath) {
     if ('error' in command) return { ok: false, text: command.error };
     const { argv: [program, ...args], pass = 0, env = {} } = Array.isArray(command) ? { argv: command } : command;
     const fd = openSync(outPath, 'w+');
-    const r = spawnSync(program, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: ['ignore', fd, fd], windowsHide: true });
+    const r = spawnSync(program, args, {
+      cwd: ROOT,
+      env: { ...gitEnv(process.env), ...env },
+      stdio: ['ignore', fd, fd],
+      windowsHide: true,
+      timeout: 120_000,
+      killSignal: 'SIGKILL',
+    });
     const buf = Buffer.alloc(fstatSync(fd).size);
     readSync(fd, buf, 0, buf.length, 0);
     closeSync(fd);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { devNull, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { GIT, NO_FSMONITOR, executable, gitArgs, gitAtOrAbove, gitEnv, gitOptions, isIgnored, repoFiles, trackedAt } from '../lib/git.mts';
@@ -9,10 +9,16 @@ import { GIT, NO_FSMONITOR, executable, gitArgs, gitAtOrAbove, gitEnv, gitOption
 function makeTempGitRepo() {
   assert.ok(GIT, 'system git must be available for git helper tests');
   const dir = mkdtempSync(join(tmpdir(), 'skills-git-test-'));
-  const git = (...args) => execFileSync(GIT, [...NO_FSMONITOR, '-C', dir, ...args], { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const isolatedEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull };
+  const git = (...args) => execFileSync(
+    GIT,
+    [...NO_FSMONITOR, '-c', `core.hooksPath=${devNull}`, '-C', dir, ...args],
+    { ...gitOptions(isolatedEnv), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  );
   git('init', '-q');
   git('config', 'user.email', 'test@example.com');
   git('config', 'user.name', 'Test User');
+  git('config', 'commit.gpgsign', 'false');
   return { dir, git };
 }
 

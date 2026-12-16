@@ -60,6 +60,24 @@ test('release.yml creates one Release on v<version> and pushes per-plugin <plugi
       ['release', 'create', 'v0.1.0', '--repo', 'CedarLoom/skills', '--target', 'abc123', '--notes', '\n### Features\n\n* scaffold', '--latest'],
     ]);
 
+    // Also supports unbracketed first-release heading (`## 0.1.0 (YYYY-MM-DD)`).
+    writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## 0.1.0 (2026-12-16)\n\n### Features\n\n* initial\n');
+    rmSync(join(dir, 'calls'), { recursive: true, force: true });
+    mkdirSync(join(dir, 'calls'));
+    const unbracketed = spawnSync('bash', ['-e', '-c', ghStub + runBlock(release, 'Tag and create the GitHub Release')], {
+      cwd: dir,
+      env: { ...process.env, REPO: 'CedarLoom/skills', SHA: 'abc123', VERSION: '0.1.0' },
+      encoding: 'utf8',
+    });
+    assert.equal(unbracketed.status, 0, unbracketed.stdout + unbracketed.stderr);
+    const unbracketedCalls = readdirSync(join(dir, 'calls'))
+      .sort((a, b) => Number(a) - Number(b))
+      .map((f) => readFileSync(join(dir, 'calls', f), 'utf8').split('\0').slice(0, -1));
+    assert.deepEqual(unbracketedCalls, [
+      ['release', 'view', 'v0.1.0', '--repo', 'CedarLoom/skills'],
+      ['release', 'create', 'v0.1.0', '--repo', 'CedarLoom/skills', '--target', 'abc123', '--notes', '\n### Features\n\n* initial', '--latest'],
+    ]);
+
     mkdirSync(join(dir, 'plugins/cedarloom-skills/.claude-plugin'), { recursive: true });
     mkdirSync(join(dir, 'plugins/cedarloom-research/.claude-plugin'), { recursive: true });
     writeFileSync(join(dir, 'plugins/cedarloom-skills/.claude-plugin/plugin.json'), '{"name":"cedarloom-skills"}\n');

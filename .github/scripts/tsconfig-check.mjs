@@ -13,7 +13,7 @@ const STRICT = [
   'strictBuiltinIteratorReturn', 'strictFunctionTypes', 'strictNullChecks',
   'strictPropertyInitialization', 'useUnknownInCatchVariables',
 ];
-const EXTRA = ['noUncheckedIndexedAccess', 'noImplicitOverride', 'noFallthroughCasesInSwitch'];
+const EXTRA = ['noUncheckedIndexedAccess', 'exactOptionalPropertyTypes', 'noImplicitOverride', 'noFallthroughCasesInSwitch'];
 
 const keep = (m) => (m.startsWith('"') ? m : '');
 const jsonc = (text) => JSON.parse(

@@ -78,7 +78,7 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
-          notes=$(awk -v v="$VERSION" '/^## /{if (f || !index($0, "[" v "]")) exit; f=1; next} f' CHANGELOG.md)
+          notes=$(awk -v v="$VERSION" '/^## /{if (f) exit; if (!index($0, "[" v "]") && !index($0, "## " v " ")) exit; f=1; next} f' CHANGELOG.md)
           gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
             gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
       - if: ${{ steps.pr.outputs.number != '' }}

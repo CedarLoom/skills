@@ -9,7 +9,7 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'no
 // or the current working directory.
 export function executable(name: string, pathEnv: string | undefined = process.env['PATH']): string | undefined {
   if (!name || name.includes('/') || name.includes('\\')) return undefined;
-  const candidates = process.platform === 'win32' ? [`${name}.exe`, `${name}.cmd`, `${name}.bat`, name] : [name];
+  const candidates = process.platform === 'win32' ? [`${name}.exe`, name] : [name];
   for (const folder of (pathEnv ?? '').split(delimiter)) {
     if (!folder || !isAbsolute(folder)) continue;
     for (const candidate of candidates) {

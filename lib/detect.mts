@@ -67,7 +67,7 @@ export function findCedarLoom(pathEnv: string | undefined = process.env['PATH'])
 // Detect CedarLoom capabilities via `cedarloom capabilities --json`.
 // Returns null if `cedarloom` is missing from PATH, exits non-zero, times out, or emits invalid JSON.
 export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilities | null {
-  const pathEnv = options.pathEnv ?? options.env?.['PATH'] ?? process.env['PATH'];
+  const pathEnv = options.pathEnv ?? (options.env !== undefined ? options.env['PATH'] : process.env['PATH']);
   const bin = findCedarLoom(pathEnv);
   if (!bin) return null;
 

@@ -45,9 +45,9 @@ export function dereferenceSkills(root = ROOT) {
       }
       record[entry.name] = linkTarget;
       writeFileSync(backupPath, `${JSON.stringify(record, null, 2)}\n`);
+      replaced.push([entry.name, linkTarget]);
       unlinkSync(entryPath);
       cpSync(resolvedTarget, entryPath, { recursive: true, dereference: true });
-      replaced.push([entry.name, linkTarget]);
     }
   } catch (error) {
     for (const [name, target] of replaced.reverse()) {

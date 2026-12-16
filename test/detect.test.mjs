@@ -22,6 +22,7 @@ test('detectCedarLoom returns null quickly when cedarloom is not on PATH', () =>
     const caps = detectCedarLoom({ pathEnv: dir });
     const elapsed = Date.now() - start;
     assert.equal(caps, null);
+    assert.equal(detectCedarLoom({ env: {} }), null);
     assert.equal(hasFeature(caps, 'workflow'), false);
     assert.ok(elapsed < 200, `missing binary check took ${elapsed}ms`);
   } finally {
