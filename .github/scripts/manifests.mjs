@@ -360,6 +360,26 @@ export function validateRepoManifests(root = ROOT, { runCli = true } = {}) {
       errors.push(`plugin.json: version "${rootPlugin.version}" differs from .release-please-manifest.json "${expectedVersion}"`);
     }
   }
+  let pluginEntries = [];
+  try {
+    pluginEntries = readdirSync(join(root, 'plugins'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  } catch (e) {
+    if (!e || e.code !== 'ENOENT') throw e;
+  }
+  for (const name of pluginEntries) {
+    const rel = `plugins/${name}/plugin.json`;
+    const full = join(root, rel);
+    if (!statSync(full, { throwIfNoEntry: false })?.isFile()) continue;
+    const manifest = readJsonFile(full, rel, errors);
+    if (!manifest) continue;
+    errors.push(...validateAgentPluginManifest(manifest, rel));
+    if (isRecord(manifest) && manifest.name !== name) {
+      errors.push(`${rel}: name "${manifest.name}" differs from plugin folder "${name}"`);
+    }
+    if (expectedVersion && isRecord(manifest) && manifest.version !== expectedVersion) {
+      errors.push(`${rel}: version "${manifest.version}" differs from .release-please-manifest.json "${expectedVersion}"`);
+    }
+  }
   if (claudeMarket) errors.push(...validateClaudeMarketplace(claudeMarket, root, expectedVersion));
   if (codexMarket) errors.push(...validateCodexMarketplace(codexMarket, root));
   if (copilotMarket) errors.push(...validateCopilotMarketplace(copilotMarket, root, expectedVersion));

@@ -11,7 +11,9 @@
   "repository": "https://github.com/CedarLoom/skills",
   "license": "MIT",
   "dependencies": [
+    "cedarloom-audit",
     "cedarloom-kaizen",
+    "cedarloom-research",
     "cedarloom-scout",
     "cedarloom-spec"
   ]

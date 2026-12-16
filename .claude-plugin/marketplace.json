@@ -13,9 +13,21 @@
       "category": "development"
     },
     {
+      "name": "cedarloom-audit",
+      "source": "./plugins/cedarloom-audit",
+      "description": "Audits instructions, docs, code or doc drift with file and line evidence, token budgets and instruction linting.",
+      "category": "development"
+    },
+    {
       "name": "cedarloom-kaizen",
       "source": "./plugins/cedarloom-kaizen",
       "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
+      "category": "development"
+    },
+    {
+      "name": "cedarloom-research",
+      "source": "./plugins/cedarloom-research",
+      "description": "Researches a question or items, citing a source and a confidence per claim.",
       "category": "development"
     },
     {
