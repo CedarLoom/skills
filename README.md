@@ -41,6 +41,12 @@ node --test test/*.test.mjs
 npm pack --dry-run
 ```
 
+## Acknowledgements
+
+- [Agent Skills specification](https://agentskills.io/specification): its open skill directory and front matter specification is the format for skills in this repository.
+
+Full list: [Acknowledgements on the CedarLoom site](https://cedarloom.github.io/#acknowledgements).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
