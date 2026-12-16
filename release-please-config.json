@@ -25,6 +25,7 @@
         { "type": "json", "path": "plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": "plugins/*/plugin.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "plugins/*/.claude-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
+        { "type": "json", "path": "plugins/*/.codex-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": ".github/plugin/marketplace.json", "jsonpath": "$.plugins[*].version" }
       ]
     }
