@@ -1,0 +1,13 @@
+{
+  "name": "cedarloom-refine",
+  "displayName": "CedarLoom Refine",
+  "version": "0.0.0",
+  "description": "Refine one ticket into a ready spec with checks, risk class, size and blocked-by edges across gh, glab, tea, fj, az, acli or pasted text.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/skills#readme",
+  "repository": "https://github.com/CedarLoom/skills",
+  "license": "MIT"
+}

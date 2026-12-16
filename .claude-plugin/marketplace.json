@@ -25,6 +25,12 @@
       "category": "development"
     },
     {
+      "name": "cedarloom-refine",
+      "source": "./plugins/cedarloom-refine",
+      "description": "Refine one ticket into a ready spec with checks, risk class, size and blocked-by edges across gh, glab, tea, fj, az, acli or pasted text.",
+      "category": "development"
+    },
+    {
       "name": "cedarloom-research",
       "source": "./plugins/cedarloom-research",
       "description": "Researches a question or items, citing a source and a confidence per claim.",
