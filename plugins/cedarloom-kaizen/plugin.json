@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "cedarloom-kaizen",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
   "author": {
     "name": "CedarLoom",

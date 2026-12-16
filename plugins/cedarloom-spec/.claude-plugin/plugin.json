@@ -1,7 +1,7 @@
 {
   "name": "cedarloom-spec",
   "displayName": "CedarLoom Spec",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Settle a task's goal, scope, risk class, steps and acceptance table before building.",
   "author": {
     "name": "CedarLoom",

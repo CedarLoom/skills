@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "cedarloom-refine",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Refine one ticket into a ready spec with checks, risk class, size and blocked-by edges across gh, glab, tea, fj, az, acli or pasted text.",
   "author": {
     "name": "CedarLoom",
