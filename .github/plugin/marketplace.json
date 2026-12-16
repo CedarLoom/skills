@@ -33,6 +33,12 @@
       "source": "./plugins/cedarloom-maintain"
     },
     {
+      "name": "cedarloom-refine",
+      "description": "Refine one ticket into a ready spec with checks, risk class, size and blocked-by edges across gh, glab, tea, fj, az, acli or pasted text.",
+      "version": "0.0.0",
+      "source": "./plugins/cedarloom-refine"
+    },
+    {
       "name": "cedarloom-research",
       "description": "Researches a question or items, citing a source and a confidence per claim.",
       "version": "0.0.0",
