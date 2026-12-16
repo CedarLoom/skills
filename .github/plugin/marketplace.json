@@ -13,6 +13,12 @@
       "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, backlog, audit and maintain.",
       "version": "0.0.0",
       "source": "."
+    },
+    {
+      "name": "cedarloom-research",
+      "description": "Researches a question or items, citing a source and a confidence per claim.",
+      "version": "0.0.0",
+      "source": "./plugins/cedarloom-research"
     }
   ]
 }

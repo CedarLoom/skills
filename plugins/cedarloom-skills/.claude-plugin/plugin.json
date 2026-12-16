@@ -10,5 +10,7 @@
   "homepage": "https://github.com/CedarLoom/skills#readme",
   "repository": "https://github.com/CedarLoom/skills",
   "license": "MIT",
-  "dependencies": []
+  "dependencies": [
+    "cedarloom-research"
+  ]
 }
