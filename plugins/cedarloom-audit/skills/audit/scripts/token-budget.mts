@@ -123,18 +123,19 @@ const NOFOLLOW = constants.O_NOFOLLOW || 0;
 // a link at the config or its folder, for the reason saveConfig gives.
 export function loadConfig(root: string) {
   const file = join(root, CONFIG);
-  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
   let raw: RawConfig = {};
   let realFile: string | undefined;
   try {
     realFile = realpathSync(file);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
+    }
   }
   if (realFile !== undefined) {
     if (realFile !== join(realpathSync(root), CONFIG)) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
-    const fd = openSync(file, constants.O_RDONLY | NOFOLLOW);
-    try { raw = JSON.parse(readFileSync(fd, 'utf8')) as RawConfig; } finally { closeSync(fd); }
+    raw = JSON.parse(readFileSync(realFile, 'utf8')) as RawConfig;
   }
   // A protect entry names its file as measure does (`./AGENTS.md` is `AGENTS.md`), so that the guard finds the file a cut changes.
   const protect = (raw.protect ?? []).map((p) => ({ ...p, file: posix.normalize(p.file) }));
@@ -143,12 +144,17 @@ export function loadConfig(root: string) {
 
 // Never through a link at the config or its folder: a repository could point either at a file outside it.
 function saveConfig(root: string, raw: RawConfig) {
-  const file = join(root, CONFIG);
-  const dir = dirname(file);
+  const dir = dirname(join(root, CONFIG));
   mkdirSync(dir, { recursive: true });
-  if (realpathSync(dir) !== join(realpathSync(root), dirname(CONFIG))) throw new Error(`${dirname(CONFIG)}: a symlink or in a symlinked folder: not written`);
-  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not written`);
-  const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NOFOLLOW, 0o644);
+  const realDir = realpathSync(dir);
+  if (realDir !== join(realpathSync(root), dirname(CONFIG))) throw new Error(`${dirname(CONFIG)}: a symlink or in a symlinked folder: not written`);
+  let fd: number;
+  try {
+    fd = openSync(join(realDir, basename(CONFIG)), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NOFOLLOW, 0o644);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ELOOP') throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not written`);
+    throw e;
+  }
   try { writeFileSync(fd, `${JSON.stringify(raw, null, 2)}\n`); } finally { closeSync(fd); }
 }
 
@@ -758,12 +764,16 @@ export function run(argv: string[], print: (line: string) => void = console.log)
     for (const file of changed) print(`error: ${file}: the file changed since the plan was checked; measure again`);
     if (changed.length) return 1;
     for (const [file, text] of Object.entries(p.contents)) {
-      const target = join(root, file);
-      if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink() || realpathSync(target) !== join(realpathSync(root), file)) {
-        print(`error: ${file}: a symlink or in a symlinked folder: cut the file it points to`);
-        return 1;
+      let fd: number;
+      try {
+        fd = openSync(join(root, file), constants.O_WRONLY | constants.O_TRUNC | NOFOLLOW);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ELOOP') {
+          print(`error: ${file}: a symlink or in a symlinked folder: cut the file it points to`);
+          return 1;
+        }
+        throw e;
       }
-      const fd = openSync(target, constants.O_WRONLY | constants.O_TRUNC | NOFOLLOW);
       try { writeFileSync(fd, text); } finally { closeSync(fd); }
     }
     print(`${p.rows.length} cuts written; run check`);

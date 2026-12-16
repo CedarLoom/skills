@@ -2,7 +2,7 @@
 // (`node:*`) and relative modules within lib/ or their own plugin/skill folder (zero external runtime deps),
 // and that synced helpers under plugins/*/skills/*/scripts/lib/ match root lib/ byte-for-byte.
 // Usage: node .github/scripts/imports-check.mjs
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
@@ -109,13 +109,12 @@ const SYNCED_LIB = /^plugins\/[^/]+\/skills\/[^/]+\/scripts\/lib\/(.+)$/;
 const SYNCED_LIB_DIR = /^plugins\/[^/]+\/skills\/[^/]+\/scripts\/lib$/;
 
 // Verify every synced helper under plugins/*/skills/*/scripts/lib/ matches root lib/<name> byte-for-byte.
-export function syncedLibErrors(root, files) {
+export function syncedLibErrors(root, files, symlinkFiles = new Set()) {
   const errors = [];
   for (const rel of files) {
     const match = SYNCED_LIB.exec(rel);
     if (!match) continue;
-    const full = join(root, rel);
-    if (lstatSync(full).isSymbolicLink()) {
+    if (symlinkFiles.has(rel)) {
       errors.push(`${rel}: must be a regular synced copy of lib/${match[1]}, not a symlink`);
       continue;
     }
@@ -130,7 +129,7 @@ export function syncedLibErrors(root, files) {
       }
       throw e;
     }
-    const copy = readFileSync(full);
+    const copy = readFileSync(join(root, rel));
     if (!copy.equals(canonical)) {
       errors.push(`${rel}: differs from canonical ${canonicalRel} (keep synced copies byte-for-byte identical)`);
     }
@@ -138,7 +137,7 @@ export function syncedLibErrors(root, files) {
   return errors;
 }
 
-function walkCode(root, relDir, symlinkDirs = []) {
+function walkCode(root, relDir, symlinkFiles, symlinkDirs) {
   let entries;
   try {
     entries = readdirSync(join(root, relDir), { withFileTypes: true });
@@ -151,10 +150,14 @@ function walkCode(root, relDir, symlinkDirs = []) {
     if (entry.name === 'node_modules' || entry.name === 'test') continue;
     const rel = `${relDir}/${entry.name}`;
     if (entry.isDirectory()) {
-      files.push(...walkCode(root, rel, symlinkDirs));
+      files.push(...walkCode(root, rel, symlinkFiles, symlinkDirs));
     } else if (entry.isSymbolicLink()) {
-      if (SYNCED_LIB_DIR.test(rel)) symlinkDirs.push(rel);
-      else if (CODE.test(entry.name)) files.push(rel);
+      if (SYNCED_LIB_DIR.test(rel)) {
+        symlinkDirs.push(rel);
+      } else if (CODE.test(entry.name)) {
+        symlinkFiles.add(rel);
+        files.push(rel);
+      }
     } else if (entry.isFile() && CODE.test(entry.name)) {
       files.push(rel);
     }
@@ -163,18 +166,21 @@ function walkCode(root, relDir, symlinkDirs = []) {
 }
 
 export function scanImports(root = ROOT) {
+  const symlinkFiles = new Set();
   const symlinkDirs = [];
-  const files = [...walkCode(root, 'lib', symlinkDirs), ...walkCode(root, 'plugins', symlinkDirs)].sort();
+  const files = [
+    ...walkCode(root, 'lib', symlinkFiles, symlinkDirs),
+    ...walkCode(root, 'plugins', symlinkFiles, symlinkDirs),
+  ].sort();
   const errors = [
     ...symlinkDirs.sort().map((rel) => `${rel}: must be a directory of regular synced copies, not a symlink`),
     ...files.flatMap((rel) => {
-      const full = join(root, rel);
-      if (lstatSync(full).isSymbolicLink()) {
+      if (symlinkFiles.has(rel)) {
         return SYNCED_LIB.test(rel) ? [] : [`${rel}: plugin or lib source file must not be a symlink`];
       }
-      return importErrors(rel, readFileSync(full, 'utf8'));
+      return importErrors(rel, readFileSync(join(root, rel), 'utf8'));
     }),
-    ...syncedLibErrors(root, files),
+    ...syncedLibErrors(root, files, symlinkFiles),
   ];
   return { files, errors };
 }
