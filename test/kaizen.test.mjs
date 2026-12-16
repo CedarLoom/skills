@@ -64,6 +64,11 @@ test('kaizen plugin keeps synced lib copies, valid Agent Plugins manifest and sl
     { type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/mishap-hook.mts'] },
   ]);
 
+  const codexManifest = JSON.parse(readFileSync(join(PLUGIN_DIR, '.codex-plugin/plugin.json'), 'utf8'));
+  assert.equal(codexManifest.name, 'cedarloom-kaizen');
+  assert.equal(codexManifest.skills, './skills/');
+  assert.equal(codexManifest.hooks, './hooks/codex.json');
+
   const codexHooks = JSON.parse(readFileSync(join(PLUGIN_DIR, 'hooks/codex.json'), 'utf8'));
   assert.equal(codexHooks.hooks.SessionStart.length, 1);
   assert.match(codexHooks.hooks.SessionStart[0].hooks[0].command, /mishap-hook\.mts.*--agent codex/);
@@ -128,7 +133,22 @@ test('mishap.mts --help prints usage and add/list/top/status work standalone wit
       `# Guard refuses heredoc\n\n- When: ${date}\n- Who: builder in repo a\n- Kind: rule blocked work\n- Cost: 3 retries\n- Status: new\n\nThe guard refused a heredoc.\n\nIdea: Allow quoted heredocs in tests.\n\n## Seen\n- ${date} builder in repo a: 3 retries\n- ${date} reviewer in repo b: 10 minutes\n`,
     );
 
-    // Verify default --repo from a git clone origin and explicit --repo validation.
+    // Add a second cause with explicit --repo (independent of external git binary).
+    const flakyFirst = run(
+      root,
+      'add',
+      '--slug', 'flaky-test',
+      '--kind', 'failure',
+      '--cost', '1 retry',
+      '--who', 'builder',
+      '--text', 'A test failed intermittently.',
+      '--repo', 'Acme/Widget',
+    );
+    assert.equal(flakyFirst.status, 0, flakyFirst.stderr);
+    const flakySecond = run(root, 'add', '--slug', 'flaky-test', '--cost', '2 retries', '--who', 'builder', '--repo', 'Acme/Widget');
+    assert.equal(flakySecond.status, 0, flakySecond.stderr);
+
+    // Also verify default --repo auto-detection from a git clone origin when system git is available.
     if (GIT) {
       const clone = join(root, 'clone');
       mkdirSync(join(clone, 'src'), { recursive: true });
@@ -138,18 +158,17 @@ test('mishap.mts --help prints usage and add/list/top/status work standalone wit
         join(clone, 'src'),
         'add',
         '--slug', 'flaky-test',
-        '--kind', 'failure',
-        '--cost', '1 retry',
+        '--cost', '3 retries',
         '--who', 'builder',
-        '--text', 'A test failed intermittently.',
       );
       assert.equal(repoAdd.status, 0, repoAdd.stderr);
-      const explicitAdd = run(root, 'add', '--slug', 'flaky-test', '--cost', '2 retries', '--who', 'builder', '--repo', 'Acme/Widget');
-      assert.equal(explicitAdd.status, 0, explicitAdd.stderr);
-
       const listJson = JSON.parse(run(root, 'list', '--json').stdout);
       const flaky = listJson.causes.find((c) => c.slug === 'flaky-test');
-      assert.deepEqual(flaky.places, [{ date, repo: 'acme/widget' }, { date, repo: 'acme/widget' }]);
+      assert.deepEqual(flaky.places, [
+        { date, repo: 'acme/widget' },
+        { date, repo: 'acme/widget' },
+        { date, repo: 'acme/widget' },
+      ]);
     }
 
     for (const badArgs of [
@@ -163,9 +182,10 @@ test('mishap.mts --help prints usage and add/list/top/status work standalone wit
     }
 
     // Verify top, status transitions, and done keeping accepted date.
+    const expectedFlakyCount = GIT ? 3 : 2;
     const topOut = run(root, 'top', '1', '--status', 'new');
     assert.equal(topOut.status, 0, topOut.stderr);
-    assert.equal(topOut.stdout, `folder: ${folder}\n2 flaky-test (new)\n`);
+    assert.equal(topOut.stdout, `folder: ${folder}\n${expectedFlakyCount} flaky-test (new)\n`);
 
     assert.equal(run(root, 'status', 'flaky-test', 'accepted').status, 0);
     assert.match(readFileSync(join(folder, 'flaky-test.md'), 'utf8'), new RegExp(`^- Status: accepted ${date}$`, 'm'));
@@ -277,7 +297,7 @@ test('mishap.mts history summarizes local Claude, Codex and Antigravity transcri
     const recentIso = new Date(Date.now() - 2 * 3_600_000).toISOString();
     const olderIso = new Date(Date.now() - 10 * 86_400_000).toISOString();
 
-    // 1. Claude Code transcript (includes duplicate message.id, tool call + error, and malformed line)
+    // 1. Claude Code transcript (streaming chunks for msg_1 with growing output_tokens, tool call + error, and malformed line)
     const claudeProj = join(env.CLAUDE_CONFIG_DIR, 'projects', '-tmp-demo');
     mkdirSync(claudeProj, { recursive: true });
     writeFileSync(
@@ -289,7 +309,7 @@ test('mishap.mts history summarizes local Claude, Codex and Antigravity transcri
           message: {
             id: 'msg_1',
             model: 'claude-sonnet-4-6',
-            usage: { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 20, cache_read_input_tokens: 30 },
+            usage: { input_tokens: 100, output_tokens: 9, cache_creation_input_tokens: 20, cache_read_input_tokens: 30 },
             content: [{ type: 'tool_use', id: 'call_1', name: 'Bash', input: { command: 'SECRET_CMD' } }],
           },
         }),
@@ -401,11 +421,15 @@ test('mishap.mts history summarizes local Claude, Codex and Antigravity transcri
     assert.equal(prev.sessions, 1);
     assert.equal(prev.tokens.total, 1000);
 
-    // Plain-text summary exits 0 cleanly.
+    // Plain-text summary exits 0 cleanly; out-of-range --since refuses cleanly instead of throwing RangeError.
     const plain = run('--since', '7d');
     assert.equal(plain.status, 0, plain.stderr);
     assert.match(plain.stdout, /^window: /m);
     assert.match(plain.stdout, /^sessions: 3 /m);
+
+    const overflow = run('--since', '999999999d');
+    assert.equal(overflow.status, 1);
+    assert.match(overflow.stderr, /^mishap: --since /);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -447,7 +471,7 @@ test('mishap-hook.mts emits slim mishap guidance per host, writes no sessions.js
     assert.equal(agyOut.injectSteps.length, 1);
     assert.match(agyOut.injectSteps[0].systemMessage.systemMessage, /^Mishap log:/);
 
-    // Disabled via env variable
+    // Disabled via env variable (empty stdout on Claude/Codex; empty JSON object {} on Antigravity)
     const envDisabled = spawnSync(process.execPath, [HOOK], {
       cwd: root,
       env: { ...env, CEDARLOOM_MISHAPS: '0' },
@@ -456,6 +480,15 @@ test('mishap-hook.mts emits slim mishap guidance per host, writes no sessions.js
     });
     assert.equal(envDisabled.status, 0, envDisabled.stderr);
     assert.equal(envDisabled.stdout, '');
+
+    const agyDisabled = spawnSync(process.execPath, [HOOK, '--agent', 'antigravity'], {
+      cwd: root,
+      env: { ...env, CEDARLOOM_MISHAPS: '0' },
+      input: JSON.stringify({ hookEventName: 'SessionStart' }),
+      encoding: 'utf8',
+    });
+    assert.equal(agyDisabled.status, 0, agyDisabled.stderr);
+    assert.deepEqual(JSON.parse(agyDisabled.stdout), {});
 
     // Disabled via user cedarloom.json monitor.mishaps: false
     const cfgDir = join(env.XDG_CONFIG_HOME, 'cedarloom');

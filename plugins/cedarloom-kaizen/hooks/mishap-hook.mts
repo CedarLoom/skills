@@ -100,6 +100,7 @@ if (isMain()) {
     process.exit(1);
   }
   if (mishapsDisabled()) {
+    if (agent === 'antigravity') process.stdout.write('{}');
     process.exit(0);
   }
   let stdinText = '';

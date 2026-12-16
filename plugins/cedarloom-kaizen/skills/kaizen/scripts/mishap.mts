@@ -10,6 +10,7 @@ import {
   createReadStream,
   fstatSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -531,7 +532,8 @@ function parseBound(value: string, nowMs: number, allowAll: boolean): number {
   if (allowAll && value === 'all') return 0;
   const span = /^(\d+)([hd])$/.exec(value);
   if (span && span[1] && span[2]) {
-    return nowMs - Number(span[1]) * (span[2] === 'h' ? HOUR : DAY);
+    const ts = nowMs - Number(span[1]) * (span[2] === 'h' ? HOUR : DAY);
+    if (Number.isFinite(ts) && ts >= 0 && !Number.isNaN(new Date(ts).getTime())) return ts;
   }
   if (/^\d{4}-\d\d-\d\d$/.test(value)) {
     const day = utcDay(value);
@@ -539,7 +541,7 @@ function parseBound(value: string, nowMs: number, allowAll: boolean): number {
   }
   if (/^\d{4}-\d\d-\d\dT/.test(value)) {
     const parsed = Date.parse(value);
-    if (!Number.isNaN(parsed)) return parsed;
+    if (!Number.isNaN(parsed) && parsed >= 0) return parsed;
   }
   const kind = allowAll ? '--since' : '--until';
   throw new Refused(`${kind} takes <n>h, <n>d${allowAll ? ', all' : ''} or a date such as 2026-11-01, not ${value}`);
@@ -637,7 +639,8 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
   };
   const recent = (file: string): boolean => {
     try {
-      return statSync(file).mtimeMs >= fromMs;
+      const st = lstatSync(file);
+      return st.isFile() && st.mtimeMs >= fromMs;
     } catch {
       return false;
     }
@@ -649,6 +652,7 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
   const agentStats = new Map<Agent, { sessions: Set<string>; tokens: number; tool_calls: number; tool_errors: number }>();
   const toolStats = new Map<string, { count: number; errors: number }>();
   const seenMessages = new Set<string>();
+  const claudeMessageUsage = new Map<string, { input: number; output: number; cacheCreation: number; cacheRead: number }>();
   const seenCalls = new Map<string, string>();
 
   const ensureAgent = (agent: Agent) => {
@@ -731,16 +735,38 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
             const msgId = typeof msg['id'] === 'string' ? `claude:${msg['id']}` : undefined;
             const model = typeof msg['model'] === 'string' && NAME.test(msg['model']) ? msg['model'] : undefined;
             const usage = isRecord(msg['usage']) ? msg['usage'] : undefined;
-            if (usage && model && !(msgId && seenMessages.has(msgId))) {
-              if (msgId) seenMessages.add(msgId);
-              recordTokens(
-                'claude',
-                session,
-                Number(usage['input_tokens']) || 0,
-                Number(usage['output_tokens']) || 0,
-                Number(usage['cache_creation_input_tokens']) || 0,
-                Number(usage['cache_read_input_tokens']) || 0,
-              );
+            if (usage && model) {
+              const nextInput = Number(usage['input_tokens']) || 0;
+              const nextOutput = Number(usage['output_tokens']) || 0;
+              const nextCacheCreation = Number(usage['cache_creation_input_tokens']) || 0;
+              const nextCacheRead = Number(usage['cache_read_input_tokens']) || 0;
+              if (msgId) {
+                // Streaming chunks for the same message.id carry monotonically growing usage; apply only positive deltas.
+                const prev = claudeMessageUsage.get(msgId);
+                if (!prev) {
+                  claudeMessageUsage.set(msgId, {
+                    input: nextInput,
+                    output: nextOutput,
+                    cacheCreation: nextCacheCreation,
+                    cacheRead: nextCacheRead,
+                  });
+                  recordTokens('claude', session, nextInput, nextOutput, nextCacheCreation, nextCacheRead);
+                } else {
+                  const dInput = Math.max(0, nextInput - prev.input);
+                  const dOutput = Math.max(0, nextOutput - prev.output);
+                  const dCacheCreation = Math.max(0, nextCacheCreation - prev.cacheCreation);
+                  const dCacheRead = Math.max(0, nextCacheRead - prev.cacheRead);
+                  if (dInput || dOutput || dCacheCreation || dCacheRead) {
+                    prev.input += dInput;
+                    prev.output += dOutput;
+                    prev.cacheCreation += dCacheCreation;
+                    prev.cacheRead += dCacheRead;
+                    recordTokens('claude', session, dInput, dOutput, dCacheCreation, dCacheRead);
+                  }
+                }
+              } else {
+                recordTokens('claude', session, nextInput, nextOutput, nextCacheCreation, nextCacheRead);
+              }
             }
             for (const block of blocks) {
               if (block['type'] !== 'tool_use') continue;
