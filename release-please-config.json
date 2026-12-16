@@ -21,6 +21,7 @@
     ".": {
       "release-type": "node",
       "component": "cedarloom-skills",
+      "initial-version": "0.1.0",
       "extra-files": [
         { "type": "json", "path": "plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": "plugins/*/plugin.json", "jsonpath": "$.version", "glob": true },
