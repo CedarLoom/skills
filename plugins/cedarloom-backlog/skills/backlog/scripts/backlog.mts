@@ -8,7 +8,7 @@
 //        node backlog.mts --help
 // Exit 0 ok, 1 refused, incomplete fetch, rate limit, skipped/failed apply, spec rewrite or failed ready-check, 2 bad input, 3 unexpected failure.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -354,14 +354,45 @@ function normalizeAuthor(raw: unknown): { readonly login: string } | null {
   return typeof login === 'string' && login.trim() !== '' ? { login: login.trim() } : null;
 }
 
+function extractAdfText(node: unknown): string {
+  if (typeof node === 'string') return node;
+  if (!isObject(node)) return '';
+  if (typeof node['text'] === 'string') return node['text'];
+  if (Array.isArray(node['content'])) {
+    return node['content'].map(extractAdfText).filter(Boolean).join('\n');
+  }
+  return '';
+}
+
 function normalizeComments(raw: unknown): { readonly totalCount: number; readonly nodes: readonly IssueComment[] } {
-  const list = isObject(raw) && Array.isArray(raw['nodes']) ? raw['nodes'] : Array.isArray(raw) ? raw : [];
+  const list = isObject(raw) && Array.isArray(raw['nodes'])
+    ? raw['nodes']
+    : isObject(raw) && Array.isArray(raw['comments'])
+      ? raw['comments']
+      : Array.isArray(raw)
+        ? raw
+        : [];
   const nodes: IssueComment[] = [];
   for (const entry of list) {
     if (!isObject(entry)) continue;
-    const body = typeof entry['body'] === 'string' ? entry['body'] : entry['body'] === null ? null : typeof entry['text'] === 'string' ? entry['text'] : '';
-    const author = normalizeAuthor(entry['author'] ?? entry['user']);
-    const createdAt = typeof entry['createdAt'] === 'string' ? entry['createdAt'] : typeof entry['created_at'] === 'string' ? entry['created_at'] : undefined;
+    const rawBody = entry['body'] ?? entry['text'];
+    const body = typeof rawBody === 'string'
+      ? rawBody
+      : rawBody === null
+        ? null
+        : isObject(rawBody)
+          ? extractAdfText(rawBody)
+          : '';
+    const author = normalizeAuthor(entry['author'] ?? entry['user'] ?? entry['createdBy']);
+    const createdAt = typeof entry['createdAt'] === 'string'
+      ? entry['createdAt']
+      : typeof entry['created_at'] === 'string'
+        ? entry['created_at']
+        : typeof entry['createdDate'] === 'string'
+          ? entry['createdDate']
+          : typeof entry['created'] === 'string'
+            ? entry['created']
+            : undefined;
     const url = typeof entry['url'] === 'string' ? entry['url'] : typeof entry['html_url'] === 'string' ? entry['html_url'] : undefined;
     nodes.push({
       author,
@@ -370,7 +401,11 @@ function normalizeComments(raw: unknown): { readonly totalCount: number; readonl
       ...(url !== undefined ? { url } : {}),
     });
   }
-  const totalCount = isObject(raw) && typeof raw['totalCount'] === 'number' ? raw['totalCount'] : nodes.length;
+  const totalCount = isObject(raw) && typeof raw['totalCount'] === 'number'
+    ? raw['totalCount']
+    : isObject(raw) && typeof raw['total'] === 'number'
+      ? raw['total']
+      : nodes.length;
   return { totalCount, nodes };
 }
 
@@ -421,7 +456,7 @@ export function normalizeIssue(raw: Record<string, unknown>, fallbackIndex?: num
   const url = typeof urlVal === 'string' ? urlVal : undefined;
   const author = normalizeAuthor(raw['author'] ?? raw['user'] ?? fields?.['System.CreatedBy'] ?? fields?.['reporter']);
   const labels = normalizeLabels(raw['labels'] ?? fields?.['System.Tags'] ?? fields?.['labels']);
-  const rawMilestone = raw['milestone'];
+  const rawMilestone = raw['milestone'] ?? fields?.['System.IterationPath'];
   const milestone = isObject(rawMilestone) && typeof rawMilestone['title'] === 'string'
     ? {
         title: rawMilestone['title'],
@@ -441,7 +476,7 @@ export function normalizeIssue(raw: Record<string, unknown>, fallbackIndex?: num
       .map((a) => normalizeAuthor(a))
       .filter((x): x is { readonly login: string } => x !== null),
   };
-  const comments = normalizeComments(raw['comments']);
+  const comments = normalizeComments(raw['comments'] ?? fields?.['comment']);
   const closedBy = isObject(raw['closedByPullRequestsReferences']) && Array.isArray(raw['closedByPullRequestsReferences']['nodes'])
     ? { nodes: raw['closedByPullRequestsReferences']['nodes'].filter(isObject) }
     : undefined;
@@ -719,7 +754,7 @@ function fetchAzure(repo: string, state: IssueStateFilter, run: ToolRunner, now:
     : state === 'closed'
       ? "AND [System.State] IN ('Closed', 'Done')"
       : '';
-  const wiql = `SELECT [System.Id], [System.Title], [System.State], [System.ChangedDate], [System.Tags], [System.Description] FROM WorkItems WHERE [System.TeamProject] = '${project.replaceAll("'", "''")}' ${stateClause} ORDER BY [System.Id] ASC`.trim();
+  const wiql = `SELECT [System.Id], [System.Title], [System.State], [System.ChangedDate], [System.Tags], [System.IterationPath], [System.Description] FROM WorkItems WHERE [System.TeamProject] = '${project.replaceAll("'", "''")}' ${stateClause} ORDER BY [System.Id] ASC`.trim();
   const issues: NormalizedIssue[] = [];
   const failures: InventoryFailure[] = [];
   let complete = false;
@@ -1091,7 +1126,10 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
         case 'defer':
           return { program: 'tea', args: ['issues', 'edit', n, '--repo', plan.repo, '--add-labels', deferLabelOf(a)] };
         case 'milestone':
-          return { program: 'tea', args: ['issues', 'edit', n, '--repo', plan.repo, '--milestone', a.milestone ?? ''] };
+          if (a.milestone === null || a.milestone === undefined) {
+            return { program: 'tea', args: ['issues', 'edit', n, '--repo', plan.repo], unsupported: 'tea CLI has no native flag to clear a milestone; clear it via Gitea REST API or the web UI' };
+          }
+          return { program: 'tea', args: ['issues', 'edit', n, '--repo', plan.repo, '--milestone', a.milestone] };
         case 'close':
           return { program: 'tea', args: ['issues', 'close', n, '--repo', plan.repo] };
         case 'reopen':
@@ -1130,7 +1168,10 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
         case 'defer':
           return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo, '--add-label', deferLabelOf(a)] };
         case 'milestone':
-          return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo, '--milestone', a.milestone ?? ''] };
+          if (a.milestone === null || a.milestone === undefined) {
+            return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo], unsupported: 'fj CLI has no native flag to clear a milestone; clear it via Forgejo REST API or the web UI' };
+          }
+          return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo, '--milestone', a.milestone] };
         case 'close':
           return { program: 'fj', args: ['issue', 'close', n, '--repo', plan.repo] };
         case 'reopen':
@@ -1183,9 +1224,12 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
           };
         }
         case 'milestone':
+          if (a.milestone === null || a.milestone === undefined) {
+            return { program: 'az', args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--output', 'json'], unsupported: 'Azure Boards work items require an iteration path; assign a root iteration instead of null' };
+          }
           return {
             program: 'az',
-            args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--iteration', a.milestone ?? '', '--output', 'json'],
+            args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--iteration', a.milestone, '--output', 'json'],
           };
         case 'close':
           return { program: 'az', args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--state', 'Closed', '--output', 'json'] };
@@ -1372,11 +1416,27 @@ function viewIssue(plan: Plan, a: Action, tracker: TrackerKind, run: ToolRunner)
 
   const parsed = JSON.parse(rawOut) as Record<string, unknown>;
   const norm = normalizeIssue(parsed, a.issue);
-  const comments = norm.comments.nodes.map((c) => ({
+  let comments = norm.comments.nodes.map((c) => ({
     author: c.author?.login ?? null,
     body: c.body ?? '',
     at: c.createdAt ?? '',
   }));
+  if (tracker === 'az' && (a.kind === 'comment' || a.note !== undefined) && parsed['comments'] === undefined) {
+    const [org = '', project = ''] = plan.repo.split('/');
+    const azCommentsRaw = callTool(run, 'az', [
+      'devops', 'invoke', '--area', 'wit', '--resource', 'comments',
+      '--route-parameters', `project=${project}`, `workItemId=${n}`,
+      '--org', `https://dev.azure.com/${org}`,
+      '--api-version', '7.1-preview.4',
+      '--output', 'json',
+    ]);
+    const azComments = normalizeComments(JSON.parse(azCommentsRaw));
+    comments = azComments.nodes.map((c) => ({
+      author: c.author?.login ?? null,
+      body: c.body ?? '',
+      at: c.createdAt ?? '',
+    }));
+  }
   let blockedBy: string[] | undefined = Array.isArray(parsed['blockedBy'])
     ? parsed['blockedBy'].filter((x): x is string => typeof x === 'string')
     : undefined;
@@ -1408,7 +1468,13 @@ function viewIssue(plan: Plan, a: Action, tracker: TrackerKind, run: ToolRunner)
         .filter(Boolean);
     } else if (tracker === 'acli' && isObject(parsed['fields']) && Array.isArray(parsed['fields']['issuelinks'])) {
       blockedBy = (parsed['fields']['issuelinks'] as unknown[])
-        .filter((l): l is Record<string, unknown> => isObject(l) && isObject(l['inwardIssue']) && typeof l['inwardIssue']['key'] === 'string')
+        .filter((l): l is Record<string, unknown> => {
+          if (!isObject(l) || !isObject(l['inwardIssue']) || typeof l['inwardIssue']['key'] !== 'string') return false;
+          if (!isObject(l['type'])) return false;
+          const typeName = typeof l['type']['name'] === 'string' ? l['type']['name'] : '';
+          const inward = typeof l['type']['inward'] === 'string' ? l['type']['inward'] : '';
+          return same(typeName, 'Blocks') || same(inward, 'is blocked by');
+        })
         .map((l) => String((l['inwardIssue'] as Record<string, unknown>)['key']));
     }
   }
@@ -1502,7 +1568,8 @@ export function applyPlan(
 
       const expected = entries.toReversed().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
       const own = a.note !== undefined ? marked(before, plan, a, me)?.at : undefined;
-      const limit = own === undefined ? Date.parse(expected) : Math.max(Date.parse(expected), Date.parse(own));
+      const ownMs = own ? Date.parse(own) : NaN;
+      const limit = Number.isNaN(ownMs) ? Date.parse(expected) : Math.max(Date.parse(expected), ownMs);
       if (!(Date.parse(before.updatedAt) <= limit)) {
         note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` });
         continue;
@@ -1822,6 +1889,24 @@ function readRegularFile(path: string): string {
   }
 }
 
+function readRegularNoFollow(path: string): string | null {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return null;
+    if (code === 'ELOOP') throw new Refused(`${path} is a link`);
+    throw e;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Refused(`${path} is not a regular file`);
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // Local ledger folder: refuse links, tracked files or .gitignore rules that unignore it; ensure info/exclude covers it.
 export function ledgerDir(root: string): string {
   for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/inventory.partial.json`, `${BASE}/applied.json`, `${BASE}/ledger.json`, `${BASE}/plan.json`]) {
@@ -1836,20 +1921,21 @@ export function ledgerDir(root: string): string {
   if (!allIgnored()) {
     const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
     mkdirSync(dirname(exclude), { recursive: true });
-    let text = '';
+    const fd = openSync(exclude, constants.O_RDWR | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o644);
     try {
-      text = readFileSync(exclude, 'utf8');
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
-    if (!text.split(/\r?\n/).includes(`${BASE}/`)) {
-      appendFileSync(exclude, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
+      if (!fstatSync(fd).isFile()) throw new Refused('git info/exclude is not a regular file');
+      const text = readFileSync(fd, 'utf8');
+      if (!text.split(/\r?\n/).includes(`${BASE}/`)) {
+        writeFileSync(fd, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
+      }
+    } finally {
+      closeSync(fd);
     }
     if (!allIgnored()) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
   }
   const dir = join(root, BASE);
-  mkdirSync(dir, { recursive: true });
-  chmodSync(dir, 0o700);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (isLink(dir)) throw new Refused(`${BASE} is a link`);
   return dir;
 }
 
@@ -1866,13 +1952,8 @@ function writeJson(dir: string, name: string, value: unknown): void {
 }
 
 function readLog(dir: string): LogEntry[] {
-  let text: string;
-  try {
-    text = readFileSync(join(dir, 'applied.json'), 'utf8');
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw e;
-  }
+  const text = readRegularNoFollow(join(dir, 'applied.json'));
+  if (text === null) return [];
   const doc: unknown = JSON.parse(text);
   if (!isObject(doc) || !Array.isArray(doc['entries'])) throw new BadInput(`${BASE}/applied.json has no entries list`);
   return doc['entries'] as LogEntry[];
@@ -1881,8 +1962,10 @@ function readLog(dir: string): LogEntry[] {
 function checkExecution(dir: string): void {
   let execution: unknown;
   try {
-    execution = (JSON.parse(readFileSync(join(dir, 'ledger.json'), 'utf8')) as { settings?: { execution?: unknown } }).settings?.execution;
-  } catch {
+    const text = readRegularNoFollow(join(dir, 'ledger.json'));
+    execution = text === null ? undefined : (JSON.parse(text) as { settings?: { execution?: unknown } }).settings?.execution;
+  } catch (e) {
+    if (e instanceof Refused) throw e;
     execution = undefined;
   }
   if (execution !== APPLIES) {

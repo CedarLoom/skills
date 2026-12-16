@@ -42,7 +42,7 @@ const VALID_SPEC = [
   '',
   '**Not in scope:** CedarLoom IssueProvider backends.',
   '',
-  '**Links:** Plan CedarLoom/cedarloom#1696.',
+  '**Links:** Issue CedarLoom/skills#9.',
 ].join('\n');
 
 function withTempDir(prefix, fn) {
@@ -467,23 +467,98 @@ test('applyPlan enforces approvals, concurrency, neutral defer, duplicate orderi
   }
 });
 
-test('applyPlan supports Azure tag merging and refuses pasted tracker', () => {
+test('applyPlan supports Azure tag/iteration/comments, Jira Blocks/comments filtering, blank note timestamp retries, and refuses pasted', () => {
+  // Azure: tag merging, System.IterationPath milestone verification, and comments via az devops invoke.
   let tags = 'existing';
+  let iteration = 'myproj\\Sprint 1';
+  const azComments = [];
   let updatedAt = PLANNED;
   const azRun = (program, args) => {
     assert.equal(program, 'az');
     if (args[2] === 'show') {
-      return JSON.stringify({ id: 4, fields: { 'System.Title': 'T', 'System.State': 'Active', 'System.ChangedDate': updatedAt, 'System.Tags': tags } });
+      return JSON.stringify({
+        id: 4,
+        fields: { 'System.Title': 'T', 'System.State': 'Active', 'System.ChangedDate': updatedAt, 'System.Tags': tags, 'System.IterationPath': iteration },
+      });
     }
-    const fieldsArg = args[args.indexOf('--fields') + 1];
-    tags = fieldsArg.replace(/^System\.Tags=/, '');
-    updatedAt = '2026-12-01T09:00:01.000Z';
+    if (args[0] === 'devops' && args[1] === 'invoke') {
+      return JSON.stringify({ comments: azComments });
+    }
+    if (args.includes('--fields')) {
+      tags = args[args.indexOf('--fields') + 1].replace(/^System\.Tags=/, '');
+    }
+    if (args.includes('--iteration')) {
+      iteration = args[args.indexOf('--iteration') + 1];
+    }
+    if (args.includes('--discussion')) {
+      azComments.push({ text: args[args.indexOf('--discussion') + 1], createdBy: { uniqueName: 'me' }, createdDate: '2026-12-01T09:00:02.000Z' });
+    }
+    updatedAt = '2026-12-01T09:00:02.000Z';
     return '{}';
   };
-  const p = makePlan([{ id: 'z1', issue: 4, kind: 'defer' }], { repo: 'myorg/myproj', tracker: 'az' });
-  const res = runApply(p, azRun, [], 'az');
-  assert.deepEqual(res.done, ['z1']);
+  const azPlan = makePlan([
+    { id: 'z1', issue: 4, kind: 'defer' },
+    { id: 'z2', issue: 4, kind: 'milestone', milestone: 'myproj\\Sprint 2' },
+    { id: 'z3', issue: 4, kind: 'comment', body: 'Verified in CI.' },
+  ], { repo: 'myorg/myproj', tracker: 'az' });
+  const azRes = runApply(azPlan, azRun, [], 'az');
+  assert.deepEqual(azRes.done, ['z1', 'z2', 'z3']);
   assert.equal(tags, 'existing; deferred');
+  assert.equal(iteration, 'myproj\\Sprint 2');
+
+  // Jira: only Blocks / is blocked by links satisfy blocked-by, and fields.comment.comments (including ADF) satisfies comment.
+  const jiraLinks = [{ type: { name: 'Relates', inward: 'relates to' }, inwardIssue: { key: 'PROJ-2' } }];
+  const jiraComments = [];
+  let jiraUpdated = PLANNED;
+  const jiraWrites = [];
+  const jiraRun = (program, args) => {
+    assert.equal(program, 'acli');
+    if (args[2] === 'view') {
+      return JSON.stringify({
+        key: 'PROJ-4',
+        fields: {
+          summary: 'Jira task',
+          status: { name: 'Open' },
+          updated: jiraUpdated,
+          issuelinks: jiraLinks,
+          comment: { comments: jiraComments },
+        },
+      });
+    }
+    jiraWrites.push(args.join(' '));
+    if (args[2] === 'link' && args[3] === 'create') {
+      jiraLinks.push({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: 'PROJ-2' } });
+    }
+    if (args[2] === 'comment' && args[3] === 'create') {
+      jiraComments.push({ body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: args[args.indexOf('--body') + 1] }] }] }, author: { accountId: 'me' }, created: '2026-12-01T09:00:02.000Z' });
+    }
+    jiraUpdated = '2026-12-01T09:00:02.000Z';
+    return '{}';
+  };
+  const jiraPlan = makePlan([
+    { id: 'j1', issue: 4, kind: 'blocked-by', blocker: 'PROJ-2' },
+    { id: 'j2', issue: 4, kind: 'comment', body: 'Linked blocker.' },
+  ], { repo: 'PROJ', tracker: 'acli' });
+  const jiraRes = runApply(jiraPlan, jiraRun, [], 'acli');
+  assert.deepEqual(jiraRes.done, ['j1', 'j2']);
+  assert.equal(jiraWrites.length, 2);
+
+  // Retry of a close with note when existing marked comment has empty createdAt must not produce NaN limit.
+  {
+    const issues = {
+      8: makeIssue({ comments: [{ body: 'Done in #9.\n\n<!-- backlog:p1/a1 -->', author: { login: 'me' }, createdAt: '' }] }),
+    };
+    const { run, writes } = fakeGitHub(issues);
+    const res = runApply(makePlan([{ id: 'a1', issue: 8, kind: 'close', reason: 'completed', note: 'Done in #9.' }]), run);
+    assert.deepEqual(res.done, ['a1']);
+    assert.deepEqual(writes, ['issue close 8']);
+  }
+
+  // Clearing milestone (null) is marked unsupported on tea, fj and az.
+  for (const [tracker, repo] of [['tea', 'acme/app'], ['fj', 'acme/app'], ['az', 'myorg/myproj']]) {
+    const prev = preview(makePlan([{ id: 'm1', issue: 4, kind: 'milestone', milestone: null }], { repo, tracker }), []);
+    assert.ok(prev[0].unsupported, `expected unsupported note for ${tracker} milestone: null`);
+  }
 
   const pastedPlan = makePlan([{ id: 'p1', issue: 1, kind: 'comment', body: 'x' }], { tracker: 'pasted' });
   assert.throws(() => runApply(pastedPlan, () => '', [], 'pasted'), /pasted mode has no tracker CLI/);
