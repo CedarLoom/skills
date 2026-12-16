@@ -423,8 +423,12 @@ function extractNumber(raw: Record<string, unknown>, fallbackIndex?: number): { 
       return key !== undefined ? { number: val, key } : { number: val };
     }
     if (typeof val === 'string' && /^[1-9]\d*$/.test(val)) {
-      const key = typeof raw['key'] === 'string' ? raw['key'] : undefined;
-      return key !== undefined ? { number: Number(val), key } : { number: Number(val) };
+      const parsedNum = Number(val);
+      if (Number.isSafeInteger(parsedNum) && parsedNum >= 1) {
+        const key = typeof raw['key'] === 'string' ? raw['key'] : undefined;
+        return key !== undefined ? { number: parsedNum, key } : { number: parsedNum };
+      }
+      throw new BadInput(`issue id ${shown(val)} exceeds safe integer range`);
     }
   }
   if (typeof raw['key'] === 'string') {
@@ -514,6 +518,8 @@ export function importExport(
 
   let rawItems: unknown[] = [];
   let viewerPermission: string | null = null;
+  let complete = true;
+  const failures: InventoryFailure[] = [];
   try {
     const parsed: unknown = JSON.parse(trimmedText);
     if (Array.isArray(parsed)) {
@@ -521,6 +527,16 @@ export function importExport(
     } else if (isObject(parsed) && Array.isArray(parsed['issues'])) {
       rawItems = parsed['issues'];
       if (typeof parsed['viewerPermission'] === 'string') viewerPermission = parsed['viewerPermission'];
+      if (typeof parsed['complete'] === 'boolean') complete = parsed['complete'];
+      if (Array.isArray(parsed['failures'])) {
+        for (const f of parsed['failures']) {
+          if (isObject(f) && typeof f['at'] === 'string' && typeof f['error'] === 'string') {
+            failures.push({ at: f['at'], error: f['error'] });
+          } else if (typeof f === 'string') {
+            failures.push({ at: 'import', error: f });
+          }
+        }
+      }
     } else if (isObject(parsed) && Array.isArray(parsed['nodes'])) {
       rawItems = parsed['nodes'];
     } else if (isObject(parsed) && Array.isArray(parsed['workItems'])) {
@@ -563,9 +579,9 @@ export function importExport(
     state,
     fetchedAt: now().toISOString(),
     viewerPermission,
-    complete: true,
+    complete,
     issues,
-    failures: [],
+    failures,
   };
 }
 
@@ -576,6 +592,7 @@ function fetchGitHub(repo: string, state: IssueStateFilter, run: ToolRunner, now
   const failures: InventoryFailure[] = [];
   let viewerPermission: string | null = null;
   let complete = false;
+  let graphqlError = false;
   let after: string | null = null;
 
   for (let page = 1; ; page++) {
@@ -607,7 +624,8 @@ function fetchGitHub(repo: string, state: IssueStateFilter, run: ToolRunner, now
       failures.push({ at, error: 'response is not a JSON object' });
       break;
     }
-    if (Array.isArray(doc['errors'])) {
+    if (Array.isArray(doc['errors']) && doc['errors'].length > 0) {
+      graphqlError = true;
       for (const err of doc['errors']) {
         failures.push({ at, error: isObject(err) && typeof err['message'] === 'string' ? err['message'] : String(err) });
       }
@@ -629,7 +647,7 @@ function fetchGitHub(repo: string, state: IssueStateFilter, run: ToolRunner, now
     }
     const info = data['pageInfo'];
     if (info['hasNextPage'] !== true) {
-      complete = true;
+      complete = !graphqlError;
       break;
     }
     if (typeof info['endCursor'] !== 'string' || info['endCursor'] === after) {
@@ -952,9 +970,12 @@ function checkLog(plan: Plan, log: readonly LogEntry[]): void {
 }
 
 const markerOf = (plan: Plan, a: Action): string => `<!-- backlog:${plan.id}/${a.id} -->`;
+// Only trust an existing marker comment when the applying account (`me`) is verified.
 const marked = (view: IssueView, plan: Plan, a: Action, me: string) =>
-  view.comments.find((c) => (me === '' || c.author === me) && c.body.includes(markerOf(plan, a)));
+  me === '' ? undefined : view.comments.find((c) => c.author === me && c.body.includes(markerOf(plan, a)));
 const posted = (view: IssueView, plan: Plan, a: Action, me: string): boolean => marked(view, plan, a, me) !== undefined;
+const markerCount = (view: IssueView, plan: Plan, a: Action): number =>
+  view.comments.filter((c) => c.body.includes(markerOf(plan, a))).length;
 const markedText = (plan: Plan, a: Action, text: string): string => `${text}\n\n${markerOf(plan, a)}`;
 const runOrder = (actions: readonly Action[]): Action[] => [...actions.filter((a) => a.kind !== 'close'), ...actions.filter((a) => a.kind === 'close')];
 
@@ -1075,6 +1096,9 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
               : ['issue', 'update', n, '--repo', plan.repo, '--milestone', a.milestone],
           };
         case 'close':
+          if (a.reason === 'duplicate') {
+            return { program: 'glab', args: ['issue', 'close', n, '--repo', plan.repo], unsupported: 'glab CLI has no native duplicate-close flag; link the canonical issue via /duplicate quick action or GitLab API' };
+          }
           return { program: 'glab', args: ['issue', 'close', n, '--repo', plan.repo] };
         case 'reopen':
           return { program: 'glab', args: ['issue', 'reopen', n, '--repo', plan.repo] };
@@ -1131,6 +1155,9 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
           }
           return { program: 'tea', args: ['issues', 'edit', n, '--repo', plan.repo, '--milestone', a.milestone] };
         case 'close':
+          if (a.reason === 'duplicate') {
+            return { program: 'tea', args: ['issues', 'close', n, '--repo', plan.repo], unsupported: 'tea CLI has no native duplicate-close flag; link the canonical issue in a comment and close as not planned or via Gitea UI' };
+          }
           return { program: 'tea', args: ['issues', 'close', n, '--repo', plan.repo] };
         case 'reopen':
           return { program: 'tea', args: ['issues', 'reopen', n, '--repo', plan.repo] };
@@ -1173,6 +1200,9 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
           }
           return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo, '--milestone', a.milestone] };
         case 'close':
+          if (a.reason === 'duplicate') {
+            return { program: 'fj', args: ['issue', 'close', n, '--repo', plan.repo], unsupported: 'fj CLI has no native duplicate-close flag; link the canonical issue in a comment and close as not planned or via Forgejo UI' };
+          }
           return { program: 'fj', args: ['issue', 'close', n, '--repo', plan.repo] };
         case 'reopen':
           return { program: 'fj', args: ['issue', 'reopen', n, '--repo', plan.repo] };
@@ -1202,22 +1232,35 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
             ],
           };
         case 'labels': {
-          const existing = currentLabels ?? [];
+          if (currentLabels === undefined) {
+            const parts = [
+              ...(a.add ?? []).map((l) => `+${l}`),
+              ...(a.remove ?? []).map((l) => `-${l}`),
+            ];
+            return {
+              program: 'az',
+              args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=<merged with live tags: ${parts.join(', ')}>`, '--output', 'json'],
+            };
+          }
           const removeSet = new Set((a.remove ?? []).map((l) => l.toLowerCase()));
-          const merged = existing.filter((l) => !removeSet.has(l.toLowerCase()));
+          const merged = currentLabels.filter((l) => !removeSet.has(l.toLowerCase()));
           for (const l of a.add ?? []) {
             if (!merged.some((m) => same(m, l))) merged.push(l);
           }
-          const tagValue = currentLabels !== undefined ? merged.join('; ') : [...(a.add ?? [])].join('; ');
           return {
             program: 'az',
-            args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=${tagValue}`, '--output', 'json'],
+            args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=${merged.join('; ')}`, '--output', 'json'],
           };
         }
         case 'defer': {
           const label = deferLabelOf(a);
-          const existing = currentLabels ?? [];
-          const merged = existing.some((l) => same(l, label)) ? [...existing] : [...existing, label];
+          if (currentLabels === undefined) {
+            return {
+              program: 'az',
+              args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=<merged with live tags: +${label}>`, '--output', 'json'],
+            };
+          }
+          const merged = currentLabels.some((l) => same(l, label)) ? [...currentLabels] : [...currentLabels, label];
           return {
             program: 'az',
             args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=${merged.join('; ')}`, '--output', 'json'],
@@ -1232,6 +1275,9 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
             args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--iteration', a.milestone, '--output', 'json'],
           };
         case 'close':
+          if (a.reason === 'duplicate') {
+            return { program: 'az', args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--state', 'Closed', '--output', 'json'], unsupported: 'Azure Boards duplicate close requires adding a Duplicate relation to the canonical work item; update manually or configure CedarLoom' };
+          }
           return { program: 'az', args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--state', 'Closed', '--output', 'json'] };
         case 'reopen':
           return { program: 'az', args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--state', 'Active', '--output', 'json'] };
@@ -1281,6 +1327,9 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
             unsupported: 'acli milestone/fixVersion changes vary by Jira project schema; update manually or configure CedarLoom',
           };
         case 'close':
+          if (a.reason === 'duplicate') {
+            return { program: 'acli', args: ['jira', 'workitem', 'transition', '--key', key, '--status', 'Done'], unsupported: 'acli duplicate close requires creating a Duplicate link and resolution; update manually or configure CedarLoom' };
+          }
           return { program: 'acli', args: ['jira', 'workitem', 'transition', '--key', key, '--status', 'Done'] };
         case 'reopen':
           return { program: 'acli', args: ['jira', 'workitem', 'transition', '--key', key, '--status', 'To Do'] };
@@ -1343,11 +1392,12 @@ export function preview(plan: Plan, log: readonly LogEntry[], trackerOverride?: 
   });
 }
 
-function shows(view: IssueView, plan: Plan, a: Action, me: string, tracker: TrackerKind): boolean {
+function shows(view: IssueView, plan: Plan, a: Action, me: string, tracker: TrackerKind, beforeMarkerCount?: number): boolean {
   const labels = view.labels.map((l) => l.name);
   switch (a.kind) {
     case 'comment':
-      return posted(view, plan, a, me);
+      if (me !== '') return posted(view, plan, a, me);
+      return beforeMarkerCount !== undefined && markerCount(view, plan, a) > beforeMarkerCount;
     case 'edit':
       return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(a.body));
     case 'labels':
@@ -1517,8 +1567,8 @@ export function applyPlan(
   const doneIds = () => new Set(entries.filter((e) => e.plan === plan.id && e.result === 'done').map((e) => e.action));
   const note = (a: Action, result: LogEntry['result'], extra: { why?: string; updatedAt?: string } = {}) => {
     const entry: LogEntry = { plan: plan.id, repo: plan.repo, action: a.id, kind: a.kind, issue: a.issue, result, ...extra, at: now().toISOString() };
-    entries.push(entry);
     record(entry);
+    entries.push(entry);
   };
 
   const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
@@ -1566,10 +1616,13 @@ export function applyPlan(
         continue;
       }
 
-      const expected = entries.toReversed().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
+      const loggedUpdatedAt = entries.toReversed().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt;
+      const plannedMs = Date.parse(a.updatedAt);
+      const loggedMs = loggedUpdatedAt !== undefined ? Date.parse(loggedUpdatedAt) : NaN;
+      const expectedMs = Number.isNaN(loggedMs) ? plannedMs : Math.max(plannedMs, loggedMs);
       const own = a.note !== undefined ? marked(before, plan, a, me)?.at : undefined;
       const ownMs = own ? Date.parse(own) : NaN;
-      const limit = Number.isNaN(ownMs) ? Date.parse(expected) : Math.max(Date.parse(expected), ownMs);
+      const limit = Number.isNaN(ownMs) ? expectedMs : Math.max(expectedMs, ownMs);
       if (!(Date.parse(before.updatedAt) <= limit)) {
         note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` });
         continue;
@@ -1585,11 +1638,12 @@ export function applyPlan(
         blockerIdValue = callTool(run, probe.lookup.program, probe.lookup.args).trim();
         if (!blockerIdValue) throw new Error(`no issue id for ${refOf(plan, a, tracker)}`);
       }
+      const beforeMarkers = a.kind === 'comment' ? markerCount(before, plan, a) : undefined;
       const built = buildActionCall(plan, a, tracker, blockerIdValue, before.labels.map((l) => l.name));
       callTool(run, built.program, built.args, built.stdin);
 
       const after = viewIssue(plan, a, tracker, run);
-      if (shows(after, plan, a, me, tracker)) note(a, 'done', { updatedAt: after.updatedAt });
+      if (shows(after, plan, a, me, tracker, beforeMarkers)) note(a, 'done', { updatedAt: after.updatedAt });
       else note(a, 'failed', { why: 'a fresh read does not show the change' });
     } catch (e) {
       note(a, 'failed', { why: firstLine(e) });
@@ -1753,12 +1807,19 @@ function startsAfter(body: string): { readonly bad: string[]; readonly empty: nu
 }
 
 function bareNumbers(value: string): string[] {
-  return [...prose(value).matchAll(/([\w./-]*)(?<!&)#(\d+)\b(?!\]\()/g)]
-    .filter(([, before]) => {
-      const prefix = before ?? '';
-      return !/^[\w.-]+(?:\/[\w.-]+)+$/.test(prefix) && prefix !== 'AB';
-    })
-    .map(([found]) => found);
+  const text = prose(value);
+  const found: string[] = [];
+  for (const match of text.matchAll(/#(\d+)\b(?!\]\()/g)) {
+    const hashAt = match.index;
+    if (hashAt > 0 && text[hashAt - 1] === '&') continue;
+    let start = hashAt;
+    while (start > 0 && /[\w./-]/.test(text[start - 1] ?? '')) start--;
+    const prefix = text.slice(start, hashAt);
+    if (!/^[\w.-]+(?:\/[\w.-]+)+$/.test(prefix) && prefix !== 'AB') {
+      found.push(`${prefix}${match[0]}`);
+    }
+  }
+  return found;
 }
 
 // Validate an issue body against standalone ready-spec rules before adding a ready label.
@@ -1832,7 +1893,7 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
 
 // Detect whether CedarLoom is active and which standalone tracker CLIs are on PATH.
 export function detectMode(options: { readonly pathEnv?: string | undefined; readonly cwd?: string | undefined; readonly env?: NodeJS.ProcessEnv | undefined } = {}): ModeResult {
-  const pathEnv = options.pathEnv ?? (options.env !== undefined ? options.env['PATH'] : process.env['PATH']);
+  const pathEnv = options.pathEnv ?? (options.env !== undefined ? (options.env['PATH'] ?? '') : process.env['PATH']);
   const cedarloom = detectCedarLoom({
     pathEnv,
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
@@ -1915,7 +1976,7 @@ export function ledgerDir(root: string): string {
   const hit = trackedAt(root, BASE);
   if (hit) throw new Refused(`${hit} is tracked`);
   const allIgnored = () => [
-    'inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json',
+    'inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json', 'verdicts-probe.json',
     `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`,
   ].every((name) => ignored(root, `${BASE}/${name}`));
   if (!allIgnored()) {

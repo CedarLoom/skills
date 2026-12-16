@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { validateAgentPluginManifest } from '../.github/scripts/manifests.mjs';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
-import { GIT, gitOptions } from '../lib/git.mts';
+import { GIT, NO_FSMONITOR, gitOptions } from '../lib/git.mts';
 import { packageRoot, referencePath, skillPath } from '../lib/index.mts';
 import {
   applyPlan,
@@ -55,14 +55,14 @@ function withTempDir(prefix, fn) {
 }
 
 function initGitRepo(root) {
-  const runGit = (...args) => execFileSync(GIT, ['-C', root, ...args], { ...gitOptions(), encoding: 'utf8' }).trim();
+  const runGit = (...args) => execFileSync(GIT, [...NO_FSMONITOR, '-C', root, ...args], { ...gitOptions(), encoding: 'utf8' }).trim();
   runGit('init', '-q');
   runGit('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init');
   return runGit;
 }
 
-function runCli(scriptPath, args, { cwd = ROOT, pathEnv = '' } = {}) {
-  const env = { ...process.env, PATH: pathEnv };
+function runCli(scriptPath, args, { cwd = ROOT, pathEnv = '', extraEnv = {} } = {}) {
+  const env = { ...process.env, PATH: pathEnv, ...extraEnv };
   return spawnSync(process.execPath, [scriptPath, ...args], {
     cwd,
     env,
@@ -204,6 +204,11 @@ test('detectMode returns standalone without cedarloom and cedarloom mode when ca
   assert.equal(standalone.cedarloom, null);
   assert.equal(standalone.trackers.gh, null);
 
+  // Explicit env without PATH stays isolated from host PATH.
+  const emptyEnv = detectMode({ env: {} });
+  assert.equal(emptyEnv.mode, 'standalone');
+  assert.equal(emptyEnv.trackers.gh, null);
+
   withTempDir('backlog-mode-', (bin) => {
     const fakeCli = join(bin, 'cedarloom');
     writeFileSync(fakeCli, '#!/bin/sh\necho \'{"version":"0.42.0","features":["backlog"],"providers":{"issues":"github"}}\'\n');
@@ -240,6 +245,15 @@ test('standalone fetch via pasted exports supports JSON array, inventory object,
     [11, 'PROJ-11', 'CLOSED'],
   ]);
 
+  // Reject unsafe decimal string IDs and preserve partial inventory status/failures on import.
+  assert.throws(() => importExport('acme/app', 'all', JSON.stringify([{ id: '9007199254740993', title: 'Unsafe' }]), now), /exceeds safe integer range/);
+  const partialImport = importExport('acme/app', 'open', JSON.stringify({
+    complete: false,
+    failures: [{ at: 'page 2', error: 'rate limit' }],
+    issues: [{ number: 1, title: 'Partial', state: 'open', updatedAt: PLANNED }],
+  }), now);
+  assert.equal(partialImport.complete, false);
+  assert.deepEqual(partialImport.failures, [{ at: 'page 2', error: 'rate limit' }]);
   withTempDir('backlog-pasted-cli-', (root) => {
     initGitRepo(root);
     const exportFile = join(root, 'export.json');
@@ -254,6 +268,16 @@ test('standalone fetch via pasted exports supports JSON array, inventory object,
     assert.equal(inv.issues[0].number, 42);
     assert.equal(inv.issues[0].body, 'Details');
   });
+});
+
+test('fetchGitHub keeps complete false when GraphQL reports errors', () => {
+  const errPage = JSON.stringify({
+    errors: [{ message: 'Something went wrong' }],
+    data: { repository: { viewerPermission: 'TRIAGE', issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } },
+  });
+  const inv = fetchIssues('acme/app', 'open', () => errPage, now, { tracker: 'gh' });
+  assert.equal(inv.complete, false);
+  assert.equal(inv.failures[0].error, 'Something went wrong');
 });
 
 test('standalone fetch follows GitHub pagination, stops on rate limit, and supports glab/tea/fj/az/acli', () => {
@@ -329,10 +353,10 @@ test('trustedOnly strips text from non-writer authors and CLI preserves inventor
     withTempDir('fake-gh-', (bin) => {
       writeFileSync(join(bin, 'page.json'), ghPage([1, 2]));
       writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ -n "$PAGE" ]; then cat "$PAGE"; else echo "HTTP 502: Bad Gateway" >&2; exit 1; fi\n', { mode: 0o755 });
-      const runFetch = (pageEnv) => spawnSync(process.execPath, [SCRIPT, 'fetch', 'acme/app'], {
+      const runFetch = (pageEnv) => runCli(SCRIPT, ['fetch', 'acme/app'], {
         cwd: root,
-        env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, PAGE: pageEnv },
-        encoding: 'utf8',
+        pathEnv: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+        extraEnv: { PAGE: pageEnv },
       }).status;
       assert.deepEqual([runFetch(join(bin, 'page.json')), runFetch('')], [0, 1]);
       const full = JSON.parse(readFileSync(join(root, '.cedarloom/backlog/inventory.json'), 'utf8'));
@@ -554,10 +578,64 @@ test('applyPlan supports Azure tag/iteration/comments, Jira Blocks/comments filt
     assert.deepEqual(writes, ['issue close 8']);
   }
 
-  // Clearing milestone (null) is marked unsupported on tea, fj and az.
+  // Clearing milestone (null) is marked unsupported on tea, fj and az; duplicate close is unsupported on non-gh trackers.
   for (const [tracker, repo] of [['tea', 'acme/app'], ['fj', 'acme/app'], ['az', 'myorg/myproj']]) {
     const prev = preview(makePlan([{ id: 'm1', issue: 4, kind: 'milestone', milestone: null }], { repo, tracker }), []);
     assert.ok(prev[0].unsupported, `expected unsupported note for ${tracker} milestone: null`);
+  }
+  for (const [tracker, repo] of [['glab', 'group/proj'], ['tea', 'acme/app'], ['fj', 'acme/app'], ['az', 'myorg/myproj'], ['acli', 'PROJ']]) {
+    const prev = preview(makePlan([{ id: 'd1', issue: 4, kind: 'close', reason: 'duplicate', duplicateOf: 2 }], { repo, tracker }), []);
+    assert.ok(prev[0].unsupported, `expected unsupported note for ${tracker} duplicate close`);
+  }
+  const azDeferPreview = preview(makePlan([{ id: 'zd1', issue: 4, kind: 'defer' }], { repo: 'myorg/myproj', tracker: 'az' }), []);
+  assert.match(azDeferPreview[0].command, /merged with live tags: \+deferred/);
+
+  // Non-gh tracker comment does not trust another author's pre-existing marker comment.
+  {
+    const spoofedComments = [{ text: '<!-- backlog:p1/c1 -->', createdBy: { uniqueName: 'mallory' }, createdDate: PLANNED }];
+    let postedComment = false;
+    const spoofRun = (program, args) => {
+      if (args[2] === 'show') return JSON.stringify({ id: 4, fields: { 'System.Title': 'T', 'System.State': 'Active', 'System.ChangedDate': PLANNED } });
+      if (args[0] === 'devops') return JSON.stringify({ comments: spoofedComments });
+      postedComment = true;
+      spoofedComments.push({ text: args[args.indexOf('--discussion') + 1], createdBy: { uniqueName: 'me' }, createdDate: '2026-12-01T09:00:02.000Z' });
+      return '{}';
+    };
+    const res = runApply(makePlan([{ id: 'c1', issue: 4, kind: 'comment', body: 'Official note' }], { repo: 'myorg/myproj', tracker: 'az' }), spoofRun, [], 'az');
+    assert.equal(postedComment, true);
+    assert.deepEqual(res.done, ['c1']);
+  }
+
+  // Refreshed a.updatedAt newer than prior log entry on the same issue is honored on retry.
+  {
+    const { run, writes } = fakeGitHub({ 7: makeIssue({ updatedAt: '2026-12-01T09:05:00.000Z' }) });
+    const log = [{ plan: 'p1', repo: 'acme/app', action: 'a1', kind: 'edit', issue: 7, result: 'done', updatedAt: '2026-12-01T09:00:01.000Z', at: '2026-12-01T09:00:02.000Z' }];
+    const p = makePlan([
+      { id: 'a1', issue: 7, kind: 'edit', body: 'Done', updatedAt: PLANNED },
+      { id: 'a2', issue: 7, kind: 'labels', add: ['bug'], updatedAt: '2026-12-01T09:05:00.000Z' },
+    ]);
+    const res = runApply(p, run, log);
+    assert.deepEqual(writes, ['issue edit 7']);
+    assert.deepEqual(res.done, ['a2']);
+  }
+
+  // Persistence failure in record() does not double-record both done and failed for one action.
+  {
+    const { run } = fakeGitHub({ 7: makeIssue() });
+    let failFirst = true;
+    const recorded = [];
+    const res = applyPlan(makePlan([{ id: 'a1', issue: 7, kind: 'comment', body: 'x' }]), [], {
+      run,
+      now,
+      record: (e) => {
+        if (failFirst) { failFirst = false; throw new Error('ENOSPC'); }
+        recorded.push(e);
+      },
+    });
+    assert.deepEqual(res.done, []);
+    assert.equal(res.failed.length, 1);
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].result, 'failed');
   }
 
   const pastedPlan = makePlan([{ id: 'p1', issue: 1, kind: 'comment', body: 'x' }], { tracker: 'pasted' });
