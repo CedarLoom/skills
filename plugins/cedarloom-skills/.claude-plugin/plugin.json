@@ -13,6 +13,7 @@
   "dependencies": [
     "cedarloom-audit",
     "cedarloom-kaizen",
+    "cedarloom-maintain",
     "cedarloom-research",
     "cedarloom-scout",
     "cedarloom-spec"

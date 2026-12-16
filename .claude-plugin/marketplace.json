@@ -25,6 +25,12 @@
       "category": "development"
     },
     {
+      "name": "cedarloom-maintain",
+      "source": "./plugins/cedarloom-maintain",
+      "description": "Runs full, incremental, targeted, recurring or audit-only repository optimization and hardening passes with a local coverage ledger.",
+      "category": "development"
+    },
+    {
       "name": "cedarloom-research",
       "source": "./plugins/cedarloom-research",
       "description": "Researches a question or items, citing a source and a confidence per claim.",
