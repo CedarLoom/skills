@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { importErrors } from '../.github/scripts/imports-check.mjs';
+import { importErrors, scanImports } from '../.github/scripts/imports-check.mjs';
 import { validateAgentPluginManifest, validateCodexMarketplace } from '../.github/scripts/manifests.mjs';
 import { lintSkill, skillNameErrors } from '../.github/scripts/skill-lint.mjs';
 import { tsconfigErrors } from '../.github/scripts/tsconfig-check.mjs';
@@ -60,12 +60,12 @@ test('validateCodexMarketplace enforces strict keys and existing local path', ()
   }
 });
 
-test('importErrors allows node:* and lib/ or same-plugin imports, rejects external and cross-plugin imports', () => {
+test('importErrors allows node:* and same-skill relative imports, rejects external, cross-plugin, and root lib/ imports from skill scripts', () => {
   assert.deepEqual(
     importErrors('plugins/cedarloom-audit/skills/audit/scripts/token-budget.mts', `
       import { readFileSync } from 'node:fs';
-      import { GIT } from '../../../../../lib/git.mts';
-      import { help } from '../../../../../lib/help.mts';
+      import { repoFiles } from './lib/git.mts';
+      import { help } from './lib/help.mts';
       import { localHelper } from './local.mts';
     `),
     [],
@@ -73,15 +73,56 @@ test('importErrors allows node:* and lib/ or same-plugin imports, rejects extern
 
   const bad = importErrors('plugins/cedarloom-audit/skills/audit/scripts/token-budget.mts', `
     import yaml from 'yaml';
+    import { GIT } from '../../../../../lib/git.mts';
     import { x } from '../../../../cedarloom-scout/skills/scout/scripts/scout.mts';
   `);
-  assert.equal(bad.length, 2);
+  assert.equal(bad.length, 3);
   assert.ok(bad[0].includes('disallowed external import "yaml"'));
-  assert.ok(bad[1].includes('must stay in plugins/cedarloom-audit/ or lib/'));
+  assert.ok(bad[1].includes('crosses plugin boundary to "lib/git.mts"'));
+  assert.ok(bad[2].includes('must stay in plugins/cedarloom-audit/skills/audit/'));
 
   const badLib = importErrors('lib/git.mts', `import { x } from '../plugins/cedarloom-skills/a.mts';`);
   assert.equal(badLib.length, 1);
   assert.ok(badLib[0].includes('lib/ module imports outside lib/'));
+});
+
+test('scanImports enforces byte-for-byte parity between scripts/lib/ copies and canonical root lib/', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-synced-lib-'));
+  try {
+    mkdirSync(join(dir, 'lib'), { recursive: true });
+    mkdirSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib'), { recursive: true });
+    writeFileSync(join(dir, 'lib/help.mts'), 'export const help = () => true;\n');
+    writeFileSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/help.mts'), 'export const help = () => true;\n');
+    writeFileSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/tool.mts'), "import { help } from './lib/help.mts';\nhelp();\n");
+
+    assert.deepEqual(scanImports(dir).errors, []);
+
+    // Drift from canonical lib/help.mts fails.
+    writeFileSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/help.mts'), 'export const help = () => false;\n');
+    const drifted = scanImports(dir).errors;
+    assert.ok(drifted.some((e) => e.includes('differs from canonical lib/help.mts')));
+
+    // Extra file with no canonical owner in root lib/ fails.
+    writeFileSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/help.mts'), 'export const help = () => true;\n');
+    writeFileSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/extra.mts'), 'export const extra = 1;\n');
+    const orphan = scanImports(dir).errors;
+    assert.ok(orphan.some((e) => e.includes('no canonical helper at lib/extra.mts')));
+
+    // Dangling symlink in scripts/lib/ reports a clean error instead of throwing ENOENT.
+    rmSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/extra.mts'));
+    rmSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/help.mts'));
+    symlinkSync(join(dir, 'does-not-exist.mts'), join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib/help.mts'));
+    const dangling = scanImports(dir).errors;
+    assert.ok(dangling.some((e) => e.includes('must be a regular synced copy of lib/help.mts, not a symlink')));
+
+    // Symlinked scripts/lib directory is rejected rather than skipped.
+    rmSync(join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib'), { recursive: true, force: true });
+    symlinkSync(join(dir, 'lib'), join(dir, 'plugins/cedarloom-demo/skills/demo/scripts/lib'));
+    const linkedDir = scanImports(dir).errors;
+    assert.ok(linkedDir.some((e) => e.includes('must be a directory of regular synced copies, not a symlink')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('lintSkill validates Agent Skills layout, front matter, references, openai.yaml and --help', () => {

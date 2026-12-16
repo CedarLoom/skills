@@ -17,6 +17,18 @@
       "category": "Development"
     },
     {
+      "name": "cedarloom-audit",
+      "source": {
+        "source": "local",
+        "path": "./plugins/cedarloom-audit"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Development"
+    },
+    {
       "name": "cedarloom-kaizen",
       "source": {
         "source": "local",

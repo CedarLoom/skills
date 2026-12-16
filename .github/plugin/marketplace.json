@@ -15,6 +15,12 @@
       "source": "."
     },
     {
+      "name": "cedarloom-audit",
+      "description": "Audits instructions, docs, code or doc drift with file and line evidence, token budgets and instruction linting.",
+      "version": "0.0.0",
+      "source": "./plugins/cedarloom-audit"
+    },
+    {
       "name": "cedarloom-kaizen",
       "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
       "version": "0.0.0",
