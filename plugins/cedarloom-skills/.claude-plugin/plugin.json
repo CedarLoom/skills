@@ -12,6 +12,7 @@
   "license": "MIT",
   "dependencies": [
     "cedarloom-audit",
+    "cedarloom-backlog",
     "cedarloom-kaizen",
     "cedarloom-maintain",
     "cedarloom-refine",

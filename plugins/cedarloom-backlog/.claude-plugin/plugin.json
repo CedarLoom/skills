@@ -1,0 +1,13 @@
+{
+  "name": "cedarloom-backlog",
+  "displayName": "CedarLoom Backlog",
+  "version": "0.0.0",
+  "description": "Evidence-based issue backlog cleanup across gh, glab, tea, fj, az, acli or pasted exports with a local ledger, panel, spec and ready checks.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/skills#readme",
+  "repository": "https://github.com/CedarLoom/skills",
+  "license": "MIT"
+}

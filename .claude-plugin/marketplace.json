@@ -19,6 +19,12 @@
       "category": "development"
     },
     {
+      "name": "cedarloom-backlog",
+      "source": "./plugins/cedarloom-backlog",
+      "description": "Evidence-based issue backlog cleanup across gh, glab, tea, fj, az, acli or pasted exports with a local ledger, panel, spec and ready checks.",
+      "category": "development"
+    },
+    {
       "name": "cedarloom-kaizen",
       "source": "./plugins/cedarloom-kaizen",
       "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
