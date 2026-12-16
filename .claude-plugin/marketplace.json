@@ -17,6 +17,12 @@
       "source": "./plugins/cedarloom-research",
       "description": "Researches a question or items, citing a source and a confidence per claim.",
       "category": "development"
+    },
+    {
+      "name": "cedarloom-scout",
+      "source": "./plugins/cedarloom-scout",
+      "description": "Reports upstream changes in a repository's tools and dependencies.",
+      "category": "development"
     }
   ]
 }
