@@ -271,9 +271,9 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
   let needsSplit = false;
   if (givenSize === null) {
     problems.push('size: no Size line, expected S or M');
-  } else if (givenSize.toUpperCase() === 'L') {
+  } else if (/^X?L(?=$|[\s(:,-])/i.test(givenSize)) {
     needsSplit = true;
-    problems.push('size: L must be split into S or M tickets with explicit blocked-by edges');
+    problems.push(`size: ${shown(givenSize)} must be split into S or M tickets with explicit blocked-by edges`);
   } else if (!(VALID_SIZES as readonly string[]).includes(givenSize)) {
     problems.push(`size: ${shown(givenSize)}, not ${VALID_SIZES.join(' or ')} (split larger work into several tickets)`);
   }
@@ -381,7 +381,12 @@ function parseUrlRef(raw: string, hint?: TrackerKind): ParsedTicketRef {
   if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host) || host.includes('..')) {
     throw new BadInput(`invalid host in ticket URL: ${shown(raw)}`);
   }
-  const segments = url.pathname.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
+  let segments: string[];
+  try {
+    segments = url.pathname.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
+  } catch {
+    throw new BadInput(`invalid percent-encoding in ticket URL: ${shown(raw)}`);
+  }
 
   // GitLab: /<group...>/<project>/-/issues/<n>
   const dashIdx = segments.indexOf('-');
@@ -514,7 +519,19 @@ function parseUrlRef(raw: string, hint?: TrackerKind): ParsedTicketRef {
 // Parse a ticket URL, shorthand reference (`owner/repo#n`, `group/sub/project#n`, `AB#n`, `KEY-n`) or pasted text.
 export function parseTicketRef(raw: string, trackerHint?: TrackerKind): ParsedTicketRef {
   const trimmed = raw.trim();
-  if (trackerHint === 'pasted' || trimmed === '' || trimmed === '-' || trimmed.toLowerCase() === 'pasted') {
+  const allowPasted = trackerHint === undefined || trackerHint === 'pasted';
+  if (trackerHint === 'pasted') {
+    return {
+      tracker: 'pasted',
+      platform: 'pasted',
+      raw: trimmed,
+      note: 'Pasted text mode: refine the text directly and output the verified spec without running tracker write commands.',
+    };
+  }
+  if (trimmed === '' || trimmed === '-' || trimmed.toLowerCase() === 'pasted') {
+    if (!allowPasted) {
+      throw new BadInput(`ticket reference ${shown(trimmed || '(empty)')} does not match --tracker ${trackerHint}`);
+    }
     return {
       tracker: 'pasted',
       platform: 'pasted',
@@ -523,6 +540,9 @@ export function parseTicketRef(raw: string, trackerHint?: TrackerKind): ParsedTi
     };
   }
   if (trimmed.includes('\n') || /\s/.test(trimmed)) {
+    if (!allowPasted) {
+      throw new BadInput(`ticket reference with whitespace does not match --tracker ${trackerHint}: ${shown(trimmed)}`);
+    }
     return {
       tracker: 'pasted',
       platform: 'pasted',
@@ -629,21 +649,33 @@ function sanitizeOption(value: string, label: string, allowLeadingDash = false):
   return value;
 }
 
-function parseBlockerArg(raw: string, fallbackRepo: string | undefined, tracker: TrackerKind): { readonly repo?: string | undefined; readonly key?: string | undefined; readonly number?: number | undefined } {
+function parseBlockerArg(
+  raw: string,
+  fallbackRepo: string | undefined,
+  tracker: TrackerKind,
+  fallbackProject?: string,
+): { readonly repo?: string | undefined; readonly key?: string | undefined; readonly number?: number | undefined } {
   const clean = sanitizeOption(raw.trim(), 'blocker');
+  if (tracker === 'acli') {
+    if (POSITIVE_INT.test(clean)) {
+      if (!fallbackProject) throw new BadInput(`invalid Jira blocker key: ${shown(clean)} (use KEY-123)`);
+      return { key: `${fallbackProject}-${clean}`, number: Number(clean) };
+    }
+    const parsed = parseTicketRef(clean, 'acli');
+    if (!parsed.key) throw new BadInput(`invalid Jira blocker reference: ${shown(clean)}`);
+    return { key: parsed.key, ...(parsed.number !== undefined ? { number: parsed.number } : {}) };
+  }
   if (POSITIVE_INT.test(clean)) {
     return { ...(fallbackRepo !== undefined ? { repo: fallbackRepo } : {}), number: Number(clean) };
   }
-  if (tracker === 'acli') {
-    const keyMatch = ISSUE_KEY.exec(clean);
-    if (!keyMatch?.[1] || !keyMatch[2]) throw new BadInput(`invalid Jira blocker key: ${shown(clean)}`);
-    return { key: `${keyMatch[1]}-${keyMatch[2]}`, number: Number(keyMatch[2]) };
-  }
   const parsed = parseTicketRef(clean, tracker);
+  if (parsed.number === undefined) {
+    throw new BadInput(`invalid ${tracker} blocker reference: ${shown(clean)}`);
+  }
   return {
     ...(parsed.repo !== undefined ? { repo: parsed.repo } : {}),
     ...(parsed.key !== undefined ? { key: parsed.key } : {}),
-    ...(parsed.number !== undefined ? { number: parsed.number } : {}),
+    number: parsed.number,
   };
 }
 
@@ -693,24 +725,12 @@ function buildOneCommand(
         return { action, program: 'glab', args, display: formatDisplay('glab', args) };
       }
       if (action === 'edit') {
-        const args = ['issue', 'update', n, '--repo', glRepo, ...(opts.title !== '<title>' ? ['--title', opts.title] : []), '--description', '-'];
-        return {
-          action,
-          program: 'glab',
-          args,
-          display: `${formatDisplay('glab', args)} < ${shellQuote(opts.bodyFile)}`,
-          note: 'Pipe the verified body file on stdin so ticket text is never interpolated into a shell command.',
-        };
+        const args = ['issue', 'update', n, '--repo', glRepo, ...(opts.title !== '<title>' ? ['--title', opts.title] : []), '--description-file', opts.bodyFile];
+        return { action, program: 'glab', args, display: formatDisplay('glab', args) };
       }
       if (action === 'create') {
-        const args = ['issue', 'create', '--repo', glRepo, '--title', opts.title, '--description', '-'];
-        return {
-          action,
-          program: 'glab',
-          args,
-          display: `${formatDisplay('glab', args)} < ${shellQuote(opts.bodyFile)}`,
-          note: 'Pipe the verified body file on stdin.',
-        };
+        const args = ['issue', 'create', '--repo', glRepo, '--title', opts.title, '--description-file', opts.bodyFile];
+        return { action, program: 'glab', args, display: formatDisplay('glab', args) };
       }
       const blocker = opts.blockerRaw ? parseBlockerArg(opts.blockerRaw, ref.repo, 'glab') : undefined;
       const blockerRepo = blocker?.repo ?? repo;
@@ -858,7 +878,7 @@ function buildOneCommand(
         '--id',
         n,
         '--relation-type',
-        'System.LinkTypes.Dependency-Reverse',
+        'Predecessor',
         '--target-id',
         blockerNum,
         ...orgArgs,
@@ -904,7 +924,7 @@ function buildOneCommand(
         ];
         return { action, program: 'acli', args, display: formatDisplay('acli', args) };
       }
-      const blocker = opts.blockerRaw ? parseBlockerArg(opts.blockerRaw, undefined, 'acli') : undefined;
+      const blocker = opts.blockerRaw ? parseBlockerArg(opts.blockerRaw, undefined, 'acli', ref.project) : undefined;
       const blockerKey = blocker?.key ?? '<BLOCKER-KEY>';
       const args = ['jira', 'workitem', 'link', 'create', '--out', blockerKey, '--in', key, '--type', 'Blocks'];
       return { action, program: 'acli', args, display: formatDisplay('acli', args) };

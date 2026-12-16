@@ -129,6 +129,17 @@ test('readyCheck flags missing Check:, >4 Done when items, Size L split requirem
   assert.equal(r3.needsSplit, true);
   assert.ok(r3.problems.some((p) => p.includes('size: L must be split into S or M tickets with explicit blocked-by edges')));
 
+  const sizeLWithReason = VALID_SPEC.replace('**Size:** M', '**Size:** L (spans three subsystems)');
+  const r3b = readyCheck(sizeLWithReason);
+  assert.equal(r3b.ok, false);
+  assert.equal(r3b.needsSplit, true);
+  assert.ok(r3b.problems.some((p) => p.includes('must be split into S or M tickets with explicit blocked-by edges')));
+
+  const sizeXL = VALID_SPEC.replace('**Size:** M', '**Size:** XL');
+  const r3c = readyCheck(sizeXL);
+  assert.equal(r3c.ok, false);
+  assert.equal(r3c.needsSplit, true);
+
   const missingGoal = VALID_SPEC.replace(/\*\*Goal:\*\*[^\n]+/, '');
   const r4 = readyCheck(missingGoal);
   assert.equal(r4.ok, false);
@@ -203,6 +214,10 @@ test('parseTicketRef and buildTrackerCommands cover gh, glab, tea, fj, az, acli,
   const glRef = parseTicketRef('https://gitlab.com/acme/platform/api/-/issues/19');
   assert.equal(glRef.tracker, 'glab');
   assert.equal(glRef.repo, 'acme/platform/api');
+  const glEdit = buildTrackerCommands(glRef, { action: 'edit', bodyFile: '/tmp/gl.md' });
+  assert.deepEqual(glEdit.commands[0].args, ['issue', 'update', '19', '--repo', 'acme/platform/api', '--description-file', '/tmp/gl.md']);
+  const glCreate = buildTrackerCommands(glRef, { action: 'create', title: 'Split', bodyFile: '/tmp/gl.md' });
+  assert.deepEqual(glCreate.commands[0].args, ['issue', 'create', '--repo', 'acme/platform/api', '--title', 'Split', '--description-file', '/tmp/gl.md']);
   const glBlock = buildTrackerCommands(glRef, { action: 'block', blocker: '18' });
   assert.equal(glBlock.commands[0].program, 'glab');
   assert.ok(glBlock.commands[0].args.includes('projects/acme%2Fplatform%2Fapi/issues/19/links'));
@@ -225,7 +240,7 @@ test('parseTicketRef and buildTrackerCommands cover gh, glab, tea, fj, az, acli,
   assert.equal(azRef.project, 'core');
   const azBlock = buildTrackerCommands(azRef, { action: 'block', blocker: '70' });
   assert.equal(azBlock.commands[0].program, 'az');
-  assert.ok(azBlock.commands[0].args.includes('System.LinkTypes.Dependency-Reverse'));
+  assert.ok(azBlock.commands[0].args.includes('Predecessor'));
   assert.ok(azBlock.commands[0].args.includes('70'));
 
   const abRef = parseTicketRef('AB#88');
@@ -238,6 +253,10 @@ test('parseTicketRef and buildTrackerCommands cover gh, glab, tea, fj, az, acli,
   assert.equal(jiraRef.key, 'ENG-101');
   const jiraBlock = buildTrackerCommands(jiraRef, { action: 'block', blocker: 'ENG-99' });
   assert.deepEqual(jiraBlock.commands[0].args, ['jira', 'workitem', 'link', 'create', '--out', 'ENG-99', '--in', 'ENG-101', '--type', 'Blocks']);
+  const jiraBlockUrl = buildTrackerCommands(jiraRef, { action: 'block', blocker: 'https://acme.atlassian.net/browse/ENG-98' });
+  assert.deepEqual(jiraBlockUrl.commands[0].args, ['jira', 'workitem', 'link', 'create', '--out', 'ENG-98', '--in', 'ENG-101', '--type', 'Blocks']);
+  const jiraBlockInt = buildTrackerCommands(jiraRef, { action: 'block', blocker: '97' });
+  assert.deepEqual(jiraBlockInt.commands[0].args, ['jira', 'workitem', 'link', 'create', '--out', 'ENG-97', '--in', 'ENG-101', '--type', 'Blocks']);
 
   // Linear URL and pasted text
   const linearRef = parseTicketRef('https://linear.app/acme/issue/ENG-55/add-refine');
@@ -254,6 +273,7 @@ test('parseTicketRef rejects unsafe URLs, traversal, flag injection and mismatch
   for (const bad of [
     'http://github.com/a/b/issues/1',
     'https://user:secret@github.com/a/b/issues/1',
+    'https://github.com/owner/repo/issues/1%ZZ',
     '../evil/repo#1',
     'a/..#1',
     '--flag#1',
@@ -264,6 +284,11 @@ test('parseTicketRef rejects unsafe URLs, traversal, flag injection and mismatch
   }
   assert.throws(() => parseTicketRef('https://github.com/a/b/issues/1', 'acli'), BadInput);
   assert.throws(() => parseTicketRef('PROJ-12', 'gh'), BadInput);
+  assert.throws(() => parseTicketRef('hello world', 'gh'), BadInput);
+  assert.throws(() => parseTicketRef('pasted', 'gh'), BadInput);
+  assert.throws(() => parseTicketRef('', 'gh'), BadInput);
+  assert.throws(() => buildTrackerCommands(parseTicketRef('owner/repo#8'), { action: 'block', blocker: 'not a ref' }), BadInput);
+  assert.throws(() => buildTrackerCommands(parseTicketRef('owner/repo#8'), { action: 'block', blocker: 'pasted' }), BadInput);
 });
 
 test('isolated copy of refine skill runs standalone without repository lib/ or cedarloom on PATH', () => {

@@ -16,8 +16,8 @@ Always write drafted bodies to a temporary file outside the repository, validate
 
 - **Formats:** `group/project#123`, `group/subgroup/project#123`, `https://gitlab.com/group/project/-/issues/123`
 - **View:** `glab issue view 123 --repo group/project --comments --output json`
-- **Edit:** `glab issue update 123 --repo group/project --description - < <file>`
-- **Split create:** `glab issue create --repo group/project --title "<title>" --description - < <file>`
+- **Edit:** `glab issue update 123 --repo group/project --description-file <file>`
+- **Split create:** `glab issue create --repo group/project --title "<title>" --description-file <file>`
 - **Blocked-by edge:** `glab api -X POST projects/<url-encoded-repo>/issues/123/links -f target_project_id=<blocker-repo> -f target_issue_iid=<blocker-n> -f link_type=is_blocked_by`
 
 ## Gitea (`tea`) and Forgejo (`fj`)
@@ -37,7 +37,7 @@ Always write drafted bodies to a temporary file outside the repository, validate
 - **View:** `az boards work-item show --id 123 --org https://dev.azure.com/<org> --expand relations --output json`
 - **Edit:** `az boards work-item update --id 123 --org https://dev.azure.com/<org> --description <text> --output json`
 - **Split create:** `az boards work-item create --type Issue --org https://dev.azure.com/<org> --project <project> --title <title> --description <text> --output json` (match the project's work item type)
-- **Blocked-by edge:** `az boards work-item relation add --id 123 --relation-type System.LinkTypes.Dependency-Reverse --target-id <blocker-id> --org https://dev.azure.com/<org> --output json`
+- **Blocked-by edge:** `az boards work-item relation add --id 123 --relation-type Predecessor --target-id <blocker-id> --org https://dev.azure.com/<org> --output json`
 
 ## Jira (`acli`)
 
