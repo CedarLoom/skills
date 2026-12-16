@@ -1,0 +1,14 @@
+# CedarLoom integration
+
+Load this reference only when the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLoom SessionStart line, or `cedarloom` on `PATH`). Standalone runs follow [SKILL.md](../SKILL.md) alone.
+
+## Workflow handoff for approved changes
+
+- Run each approved change under `cedarloom:workflow`: treat a refactor across modules as at least `elevated`, batch several small items on one branch, and run a `critical` item on its own.
+- For approved `dependencies` groups, run each group as one pull request under `cedarloom:workflow` (at least `elevated`, since it changes a dependency).
+- Keep the verdict lifecycle (`approved` -> `fixed` with its passing check) recorded in the local knowledge base after each change lands.
+
+## Parallel subagents and away mode
+
+- When fanning out independent components or categories to read-only subagents, use the `light` model role from the SessionStart model line (`cedarloom:gather` or `cedarloom:research`).
+- While CedarLoom `away` mode is active, run `audit-only` without prompting for missing settings.

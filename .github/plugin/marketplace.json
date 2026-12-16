@@ -27,6 +27,12 @@
       "source": "./plugins/cedarloom-kaizen"
     },
     {
+      "name": "cedarloom-maintain",
+      "description": "Runs full, incremental, targeted, recurring or audit-only repository optimization and hardening passes with a local coverage ledger.",
+      "version": "0.0.0",
+      "source": "./plugins/cedarloom-maintain"
+    },
+    {
       "name": "cedarloom-research",
       "description": "Researches a question or items, citing a source and a confidence per claim.",
       "version": "0.0.0",

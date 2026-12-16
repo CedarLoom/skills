@@ -41,6 +41,18 @@
       "category": "Development"
     },
     {
+      "name": "cedarloom-maintain",
+      "source": {
+        "source": "local",
+        "path": "./plugins/cedarloom-maintain"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Development"
+    },
+    {
       "name": "cedarloom-research",
       "source": {
         "source": "local",
