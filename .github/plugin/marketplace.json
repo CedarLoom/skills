@@ -15,6 +15,12 @@
       "source": "."
     },
     {
+      "name": "cedarloom-scout",
+      "description": "Reports upstream changes in a repository's tools and dependencies.",
+      "version": "0.0.0",
+      "source": "./plugins/cedarloom-scout"
+    },
+    {
       "name": "cedarloom-spec",
       "description": "Settle a task's goal, scope, risk class, steps and acceptance table before building.",
       "version": "0.0.0",
