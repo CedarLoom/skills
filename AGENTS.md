@@ -1,0 +1,26 @@
+# AGENTS.md
+
+## Commands
+
+Run the full repository check before pushing: `node .github/scripts/check.mjs`.
+
+Run only the skill and library import boundary check: `node .github/scripts/check.mjs --imports`.
+
+Run unit tests (Node.js alone, no `cedarloom` on `PATH`): `node --test test/*.test.mjs`.
+
+Verify npm packaging (`dist/` build and `skills/` symlink dereferencing): `npm pack --dry-run`.
+
+## Before you push
+
+- Run `node .github/scripts/check.mjs` after your last edit, right before every push. Never use `--no-verify`.
+- Wait on CI with `gh pr checks <pr> --watch --interval 30` instead of polling in a loop.
+- `main` stays releasable. Fix a red `main` before merging other work.
+
+## Rules
+
+- **Strict TypeScript:** Every `.mts` source passes `tsc -p tsconfig.json` with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, and `noFallthroughCasesInSwitch`.
+- **Zero runtime dependencies:** `lib/` and skill scripts import only `node:*` built-ins and relative modules within `lib/` or the same plugin. Never copy external package code.
+- **Standalone first:** Every skill and script works without `cedarloom` on `PATH`. CedarLoom-specific instructions live in `references/cedarloom.md`, loaded only when detected.
+- **Git and child processes:** Spawn executables by absolute path without a shell, set `windowsHide: true`, `timeout`, and `killSignal: 'SIGKILL'`, drop caller `GIT_*` repo variables, and pass `-c core.fsmonitor=false`. Avoid check-then-use file races (`existsSync` before read or write): open or read directly and handle `ENOENT`.
+- **Public text:** Name no private repository or its items, add no AI attribution, and use no em dashes or emojis.
+- **Tests:** Keep tests deterministic, fast, and independent of external binaries or network access. Assert caller-visible behavior against hardcoded expectations.

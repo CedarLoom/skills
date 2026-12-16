@@ -1,0 +1,67 @@
+{
+  "name": "@cedarloom/skills",
+  "version": "0.0.0",
+  "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, backlog, audit and maintain.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./lib/git": {
+      "types": "./dist/git.d.mts",
+      "import": "./dist/git.mjs"
+    },
+    "./lib/help": {
+      "types": "./dist/help.d.mts",
+      "import": "./dist/help.mjs"
+    },
+    "./lib/detect": {
+      "types": "./dist/detect.d.mts",
+      "import": "./dist/detect.mjs"
+    },
+    "./skills/*": "./skills/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "!skills/.gitkeep",
+    "plugin.json",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.18.0 <23 || >=24.3.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CedarLoom/skills.git"
+  },
+  "homepage": "https://github.com/CedarLoom/skills#readme",
+  "bugs": {
+    "url": "https://github.com/CedarLoom/skills/issues"
+  },
+  "keywords": [
+    "agent-skills",
+    "skills",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "copilot",
+    "opencode",
+    "cedarloom"
+  ],
+  "scripts": {
+    "check": "node .github/scripts/check.mjs",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node .github/scripts/pack.mjs prepack",
+    "postpack": "node .github/scripts/pack.mjs postpack"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.0.2"
+  }
+}
