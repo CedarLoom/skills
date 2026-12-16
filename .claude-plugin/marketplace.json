@@ -11,6 +11,12 @@
       "source": "./plugins/cedarloom-skills",
       "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, backlog, audit and maintain.",
       "category": "development"
+    },
+    {
+      "name": "cedarloom-kaizen",
+      "source": "./plugins/cedarloom-kaizen",
+      "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
+      "category": "development"
     }
   ]
 }
