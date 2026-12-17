@@ -1,5 +1,7 @@
 # @cedarloom/skills
 
+[![Sponsor](https://img.shields.io/badge/Sponsor-eikelandin-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/eikelandin)
+
 Portable agent skills for Claude Code, Codex, Antigravity, GitHub Copilot CLI, and OpenCode.
 
 Every skill runs standalone with Node.js built-ins and zero external runtime dependencies. When the `cedarloom` CLI is installed on `PATH`, skills detect its active capabilities and unlock optional CedarLoom integrations.
