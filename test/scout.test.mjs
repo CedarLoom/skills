@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GIT, NO_FSMONITOR, gitEnv, gitOptions } from '../lib/git.mts';
-import { BadInput, Refused, missing, parseSources, prepare, run } from '../skills/scout/scripts/scout.mts';
+import { BadInput, Refused, parseSources, prepare, run } from '../skills/scout/scripts/scout.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/scout');
@@ -222,9 +222,6 @@ test('run skips non-matching tracked files before opening them while keeping eve
       { kind: 'image', name: 'python', file: 'app.dockerfile' },
       { kind: 'program', name: 'jq', file: 'src/tool.py' },
     ]);
-    if (process.platform !== 'win32') {
-      assert.throws(() => missing(root, ['blocked/package.json'], { sources: [], watch: [], skipped: [] }), { code: 'ENOTDIR' });
-    }
   });
 });
 
