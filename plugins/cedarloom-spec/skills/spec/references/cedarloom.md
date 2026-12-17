@@ -16,5 +16,5 @@ While CedarLoom `away` mode is active and terminal questions are refused:
 
 ## Workflow question formatting and spec verification
 
-- During interactive settlement rounds, format question payloads with CedarLoom's `workflow` `scripts/text.mts question` helper when available.
+- When the user asks for the question tool in a settlement round, format each question with CedarLoom's `workflow` `scripts/text.mts question` helper when available.
 - For `critical` specs (or specs whose decisions depend on research claims), run a read-only `cedarloom:verify` subagent on the drafted spec before handing off to implementation. It checks cited files, lines, URLs, and acceptance rows and returns `passed` or `not passed` with evidence.
