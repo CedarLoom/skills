@@ -8,5 +8,5 @@
     "rootDir": "lib",
     "outDir": "dist"
   },
-  "include": ["lib/**/*.mts"]
+  "include": ["lib/index.mts", "lib/git.mts", "lib/help.mts", "lib/detect.mts"]
 }

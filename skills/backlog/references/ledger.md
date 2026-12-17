@@ -2,7 +2,7 @@
 
 Return to [SKILL.md](../SKILL.md) for pass order and controls.
 
-The ledger stores cleanup state so an interrupted or compacted run resumes without asking or writing twice. It lives in `.cedarloom/backlog/` of the clone, local only: `bl` refuses any symlink in its path, any tracked file under it or a `.gitignore` rule that keeps it unignored, and adds `.cedarloom/backlog/` to the file named by `git rev-parse --git-path info/exclude`. Clear it by deleting that folder only after `! test -L .cedarloom && ! test -L .cedarloom/backlog` succeeds.
+The ledger stores cleanup state so an interrupted or compacted run resumes without asking or writing twice. It lives in `.cedarloom/backlog/` of the clone, local only: `bl` refuses any symlink in its path or directly inside it, any tracked file under it or a `.gitignore` rule that keeps it unignored, and adds `.cedarloom/backlog/` to the file named by `git rev-parse --git-path info/exclude`. Clear it by deleting that folder only after `! test -L .cedarloom && ! test -L .cedarloom/backlog` succeeds.
 
 | File | Written by | Holds |
 |---|---|---|

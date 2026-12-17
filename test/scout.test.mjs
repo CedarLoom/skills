@@ -285,7 +285,7 @@ test('isolated copied skill folder runs scout.mts --help and standalone scan wit
 });
 
 test('synced lib helpers in scout scripts/lib/ match root lib/ byte-for-byte', () => {
-  for (const name of ['git.mts', 'help.mts']) {
+  for (const name of ['git.mts', 'help.mts', 'local-folder.mts']) {
     const syncedPath = join(SKILL_DIR, 'scripts/lib', name);
     const canonical = readFileSync(join(ROOT, 'lib', name));
     // Open once with O_NOFOLLOW so symlinks fail with ELOOP and no path race exists between check and read.
