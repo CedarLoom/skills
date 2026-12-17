@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0](https://github.com/CedarLoom/skills/compare/v0.2.0...v0.3.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename the root plugin from cedarloom-skills to cl ([#33](https://github.com/CedarLoom/skills/issues/33))
+* ship every skill in one cedarloom-skills plugin at the repository root ([#32](https://github.com/CedarLoom/skills/issues/32))
+
+### Features
+
+* rename the root plugin from cedarloom-skills to cl ([#33](https://github.com/CedarLoom/skills/issues/33)) ([ade58a8](https://github.com/CedarLoom/skills/commit/ade58a88afd76f8febcd3b4927fab11d18b3252b))
+* **shape:** replace docket with configurable goal-planning skill ([#30](https://github.com/CedarLoom/skills/issues/30)) ([fa6ac12](https://github.com/CedarLoom/skills/commit/fa6ac127c33706775307c0047539daecb42b3903))
+* ship every skill in one cedarloom-skills plugin at the repository root ([#32](https://github.com/CedarLoom/skills/issues/32)) ([5b73b31](https://github.com/CedarLoom/skills/commit/5b73b31b515488dd216c3d60aef049ba39456c18))
+
+
+### Documentation
+
+* add the Sponsor badge to the README ([#29](https://github.com/CedarLoom/skills/issues/29)) ([4edf4d5](https://github.com/CedarLoom/skills/commit/4edf4d56e2f7b69e612d3d967db2beccb9019041))
+
 ## [0.2.0](https://github.com/CedarLoom/skills/compare/v0.1.1...v0.2.0) (2026-12-17)
 
 
