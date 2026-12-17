@@ -81,19 +81,45 @@ const PROGRAM_CALL = /(?<![\w.:])([\w.:]+)\(\s*(?:\[\s*)?(['"`])([^'"`\s]+)\2/g;
 // The calls that start a program by name: Node.js, execa, Python subprocess, Go exec.Command, Rust Command::new and the usual lookup helpers.
 const SPAWNS = /^(spawn|spawnsync|exec|execsync|execfile|execfilesync|execa|execasync|run|sh|program|programof|which|onpath|popen|call|check_call|check_output|command)$|(^|::)command::new$/i;
 
+type ManifestKind = 'package' | 'requirements' | 'pyproject' | 'gomod' | 'cargo' | 'gemfile' | 'action';
+type ContentKind = 'dockerfile' | 'devcontainer' | 'compose' | 'source';
+
+// One owner for path rules so missing() skips non-matching files before openSync without drifting from items().
+function classify(path: string): [ManifestKind | undefined, ContentKind | undefined] | undefined {
+  // Test fixtures declare what the tests need, not what the project builds on.
+  if (/(^|\/)(tests?|__tests__|fixtures?)\//.test(path) || /[._-](test|spec)\.[^.]+$/.test(path)) return undefined;
+  const base = path.split('/').pop() ?? '';
+  const manifest: ManifestKind | undefined =
+    base === 'package.json' ? 'package' :
+    /^requirements.*\.txt$/.test(base) ? 'requirements' :
+    base === 'pyproject.toml' ? 'pyproject' :
+    base === 'go.mod' ? 'gomod' :
+    base === 'Cargo.toml' ? 'cargo' :
+    base === 'Gemfile' ? 'gemfile' :
+    /\.ya?ml$/.test(base) && (/(^|\/)\.github\//.test(path) || /^action\.ya?ml$/.test(base)) ? 'action' :
+    undefined;
+  const content: ContentKind | undefined =
+    /^(Dockerfile|Containerfile)(\..+)?$|\.(Dockerfile|dockerfile|Containerfile)$/.test(base) ? 'dockerfile' :
+    /^\.?devcontainer\.json$/.test(base) ? 'devcontainer' :
+    /^(docker-)?compose.*\.ya?ml$/.test(base) ? 'compose' :
+    /\.([cm]?[jt]s|[jt]sx|py|go|rs|rb)$/.test(base) ? 'source' :
+    undefined;
+  return manifest || content ? [manifest, content] : undefined;
+}
+
 // What one tracked file builds on: manifest dependencies, workflow actions, base images and the programs the code starts by name.
 // shortcut: line patterns, no manifest parser (pyproject `[project]` dependencies only, no Poetry); add a parser when a missed item matters.
 export function items(path: string, text: string): Item[] {
+  const match = classify(path);
+  if (!match) return [];
+  const [manifest, content] = match;
   const out: Item[] = [];
   // An editor's byte-order mark would hide a line-start pattern's match on the first line.
   text = text.replace(/^\uFEFF/, '');
   // A name the agent looks up must be a package or image name: no variable, space or shell character.
   const add = (kind: Item['kind'], name: string | undefined) => { if (name && /^@?[\w.+:-]+(\/[\w.+:-]+)*$/.test(name)) out.push({ kind, name, file: path }); };
-  const base = path.split('/').pop() ?? '';
-  // Test fixtures declare what the tests need, not what the project builds on.
-  if (/(^|\/)(tests?|__tests__|fixtures?)\//.test(path) || /[._-](test|spec)\.[^.]+$/.test(path)) return out;
   const all = (re: RegExp) => [...text.matchAll(re)].map((m) => m[1]);
-  if (base === 'package.json') {
+  if (manifest === 'package') {
     let json: unknown;
     // A malformed package.json declares nothing.
     try { json = JSON.parse(text); } catch { return out; }
@@ -102,10 +128,10 @@ export function items(path: string, text: string): Item[] {
       const deps = object(json) ? json[key] : undefined;
       if (object(deps)) for (const name of Object.keys(deps)) if (!name.startsWith('@types/')) add('dependency', name);
     }
-  } else if (/^requirements.*\.txt$/.test(base)) {
+  } else if (manifest === 'requirements') {
     // A URL or VCS line names no package.
     for (const line of text.split('\n')) if (!line.includes('://')) add('dependency', /^([A-Za-z0-9][\w.-]*)/.exec(line)?.[1]);
-  } else if (base === 'pyproject.toml') {
+  } else if (manifest === 'pyproject') {
     // The first `dependencies = [` alone: when its list finds no closing `]`, no later one does.
     const open = /^dependencies\s*=\s*\[/m.exec(text);
     const close = /([\s\S]*?)\]\s*(#.*)?$/my;
@@ -113,9 +139,9 @@ export function items(path: string, text: string): Item[] {
     const deps = (close.exec(text)?.[1] ?? '').replace(/#.*/g, '');
     // The first quoted name of each entry; a marker such as `python_version < '3.11'` sits inside the same string.
     for (const m of deps.matchAll(/(?:^|[,\n])[^\S\n]*["']([A-Za-z0-9][\w.-]*)/g)) add('dependency', m[1]);
-  } else if (base === 'go.mod') {
+  } else if (manifest === 'gomod') {
     for (const line of text.split('\n')) if (!line.includes('// indirect')) add('dependency', /^\s*(?:require\s+)?([^\s.]+\.[^\s/]+\/\S+)\s+v\S+/.exec(line)?.[1]);
-  } else if (base === 'Cargo.toml') {
+  } else if (manifest === 'cargo') {
     let deps = false;
     for (const line of text.split('\n')) {
       const header = /^\s*\[([^\]]+)\]/.exec(line)?.[1];
@@ -124,22 +150,22 @@ export function items(path: string, text: string): Item[] {
         add('dependency', /(?:^|\.)(?:dev-|build-)?dependencies\.([\w-]+)$/.exec(header)?.[1]);
       } else if (deps) add('dependency', /^([\w-]+)\s*=/.exec(line)?.[1]);
     }
-  } else if (base === 'Gemfile') {
+  } else if (manifest === 'gemfile') {
     for (const name of all(/^[ \t]*gem\s+['"]([^'"]+)['"]/gm)) add('dependency', name);
-  } else if (/\.ya?ml$/.test(base) && (/(^|\/)\.github\//.test(path) || /^action\.ya?ml$/.test(base))) {
+  } else if (manifest === 'action') {
     for (const uses of all(/^[ \t]*(?:-[ \t]*)?uses:\s*['"]?([^'"\s@#]+)@/gm)) if (!uses?.startsWith('./') && !uses?.startsWith('docker://')) add('action', uses?.split('/').slice(0, 2).join('/'));
   }
-  if (/^(Dockerfile|Containerfile)(\..+)?$|\.(Dockerfile|dockerfile|Containerfile)$/.test(base)) {
+  if (content === 'dockerfile') {
     const stages = new Set<string>();
     for (const m of text.matchAll(/^[ \t]*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/gim)) {
       if (m[1] && m[1] !== 'scratch' && !stages.has(m[1].toLowerCase())) add('image', image(m[1]));
       if (m[2]) stages.add(m[2].toLowerCase());
     }
-  } else if (/^\.?devcontainer\.json$/.test(base)) {
+  } else if (content === 'devcontainer') {
     add('image', image(/"image"\s*:\s*"([^"]+)"/.exec(text)?.[1]));
-  } else if (/^(docker-)?compose.*\.ya?ml$/.test(base)) {
+  } else if (content === 'compose') {
     for (const name of all(/^[ \t]*image:\s*['"]?([^'"\s#]+)/gm)) add('image', image(name));
-  } else if (/\.([cm]?[jt]s|[jt]sx|py|go|rs|rb)$/.test(base)) {
+  } else if (content === 'source') {
     for (const m of text.matchAll(PROGRAM_CALL)) {
       const [, callee = '', , arg = ''] = m;
       if (SPAWNS.test(callee.split('.').pop() ?? '') && /^([A-Za-z][\w.+-]*|\/[\w./+-]+)$/.test(arg)) add('program', arg.split('/').pop());
@@ -175,6 +201,7 @@ export function missing(checkout: string, files: string[], { sources, skipped }:
   const seen = new Set<string>();
   const out: Item[] = [];
   for (const file of files) {
+    if (!classify(file)) continue;
     // One descriptor for the type check and the read: a link, a submodule or a deleted file is not this checkout's text,
     // and a file over 1 MB is generated or vendored.
     let fd: number;

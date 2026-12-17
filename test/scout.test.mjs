@@ -179,6 +179,52 @@ test('run lists each dependency, action, image and program no source covers, fro
   });
 });
 
+test('run skips non-matching tracked files before opening them while keeping every matched file kind', () => {
+  withTempDirs(({ makeRepo }) => {
+    const root = makeRepo();
+    const files = {
+      'Gemfile': "gem 'rails'\n",
+      'action.yml': 'runs:\n  steps:\n    - uses: actions/setup-node@v4\n',
+      'Containerfile': 'FROM alpine:3.20\n',
+      'app.dockerfile': 'FROM python:3.12-slim\n',
+      '.devcontainer/devcontainer.json': '{"image": "mcr.microsoft.com/devcontainers/base:ubuntu"}\n',
+      '.github/docker-compose.yml': '  - uses: docker/login-action@v3\n  image: redis:7\n',
+      'src/tool.py': "subprocess.run(['jq', '.'])\n",
+      'blocked/README.md': '# docs\n',
+      'blocked/logo.png': 'not-a-png',
+      'blocked/config.yml': 'image: nginx:1\n',
+      'blocked/tsconfig.json': '{"compilerOptions": {}}\n',
+      'blocked/.github/CODEOWNERS': '* @org/team\n',
+      'blocked/test/fixtures/package.json': '{"dependencies": {"fixture": "1"}}\n',
+      'blocked/tests/Dockerfile': 'FROM ubuntu:24.04\n',
+      'blocked/__tests__/app.ts': "spawnSync('curl', [])\n",
+      'blocked/fixtures/compose.yml': 'image: postgres:16\n',
+      'blocked/src/main.test.mjs': "spawnSync('sed', [])\n",
+      'blocked/src/main_spec.py': "subprocess.run(['awk'])\n",
+    };
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(root, file, '..'), { recursive: true });
+      writeFileSync(join(root, file), text);
+    }
+    gitIn(root, 'add', '.');
+    // Replacing the tracked folder with a regular file makes openSync throw ENOTDIR if scout opens any blocked/* path.
+    rmSync(join(root, 'blocked'), { recursive: true, force: true });
+    writeFileSync(join(root, 'blocked'), 'not a directory\n');
+
+    const out = JSON.parse(run(root));
+    assert.deepEqual(out.missing, [
+      { kind: 'image', name: 'mcr.microsoft.com/devcontainers/base', file: '.devcontainer/devcontainer.json' },
+      { kind: 'action', name: 'docker/login-action', file: '.github/docker-compose.yml' },
+      { kind: 'image', name: 'redis', file: '.github/docker-compose.yml' },
+      { kind: 'image', name: 'alpine', file: 'Containerfile' },
+      { kind: 'dependency', name: 'rails', file: 'Gemfile' },
+      { kind: 'action', name: 'actions/setup-node', file: 'action.yml' },
+      { kind: 'image', name: 'python', file: 'app.dockerfile' },
+      { kind: 'program', name: 'jq', file: 'src/tool.py' },
+    ]);
+  });
+});
+
 test('run refuses a bare clone', () => {
   withTempDirs(({ makeRepo }) => {
     const bare = makeRepo(true);
