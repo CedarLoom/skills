@@ -153,8 +153,18 @@ function load(root: string, kind: string): { entries?: Stored[]; ignored?: strin
   return { entries: data['entries'] as Stored[] };
 }
 
-// Why a stored entry must be re-checked against the repository now, or '' when it can be reused. A baseline records its commit, so a later commit leaves it reusable.
-function staleness(root: string, kind: string, e: Stored, tree: string, isClean: boolean, now: Date): string {
+// Cached per read so shared proof files are read and hashed once; null marks a missing or non-regular file.
+function proofHash(root: string, p: string, hashes: Map<string, string | null>): string | null {
+  const cached = hashes.get(p);
+  if (cached !== undefined) return cached;
+  const file = readProof(root, p);
+  const hash = 'bytes' in file ? sha256(file.bytes) : null;
+  hashes.set(p, hash);
+  return hash;
+}
+
+// Freshness checks that need no folder trees at HEAD; a baseline records its commit, so a later commit leaves it reusable.
+function stalenessBeforeDirs(root: string, kind: string, e: Stored, tree: string, isClean: boolean, now: Date, hashes: Map<string, string | null>): string {
   const problem = storedProblem(kind, e);
   if (problem) return `invalid: ${problem}`;
   if (kind === 'baseline') return '';
@@ -162,17 +172,18 @@ function staleness(root: string, kind: string, e: Stored, tree: string, isClean:
   if (e.tree !== undefined && e.tree !== tree) return 'the tree changed';
   if (e.tree !== undefined && !isClean) return 'the working tree differs from HEAD';
   for (const [p, hash] of Object.entries(e.files ?? {})) {
-    const file = readProof(root, p);
-    if (!('bytes' in file)) return `${p} is missing or no regular file`;
-    if (sha256(file.bytes) !== hash) return `${p} changed`;
+    const actual = proofHash(root, p, hashes);
+    if (actual === null) return `${p} is missing or no regular file`;
+    if (actual !== hash) return `${p} changed`;
   }
-  if (e.dirs !== undefined) {
-    if (!isClean) return 'the working tree differs from HEAD';
-    const trees = headTrees(root, Object.keys(e.dirs));
-    for (const [p, object] of Object.entries(e.dirs)) {
-      if (!trees.has(p)) return `${p} is no folder at HEAD`;
-      if (trees.get(p) !== object) return `${p} changed`;
-    }
+  if (e.dirs !== undefined && !isClean) return 'the working tree differs from HEAD';
+  return '';
+}
+
+function dirStaleness(e: Stored, trees: Map<string, string>): string {
+  for (const [p, object] of Object.entries(e.dirs ?? {})) {
+    if (!trees.has(p)) return `${p} is no folder at HEAD`;
+    if (trees.get(p) !== object) return `${p} changed`;
   }
   return '';
 }
@@ -182,17 +193,30 @@ export function readBase(root: string, now: Date) {
   const tree = git(root, 'rev-parse', 'HEAD^{tree}');
   const isClean = clean(root);
   const out: { reuse: Record<string, Stored[]>; recheck: Record<string, { id: string | null; why: string }[]>; ignored: string[] } = { reuse: {}, recheck: {}, ignored: [] };
+  const hashes = new Map<string, string | null>();
+  const dirs = new Set<string>();
+  const loaded: { kind: string; checked: { entry: Stored; why: string }[] }[] = [];
   for (const kind of KINDS) {
     const { entries, ignored } = load(root, kind);
     if (ignored) { out.ignored.push(ignored); continue; }
+    const checked = (entries ?? []).map((entry) => ({ entry, why: stalenessBeforeDirs(root, kind, entry, tree, isClean, now, hashes) }));
+    loaded.push({ kind, checked });
+    if (kind === 'baseline') continue;
+    for (const { entry, why } of checked) {
+      if (!why && entry.dirs !== undefined) for (const p of Object.keys(entry.dirs)) dirs.add(p);
+    }
+  }
+  // One ls-tree across all kinds keeps git process count bounded.
+  const trees = headTrees(root, [...dirs]);
+  for (const { kind, checked } of loaded) {
     const reuse: Stored[] = [];
     const recheck: { id: string | null; why: string }[] = [];
     out.reuse[kind] = reuse;
     out.recheck[kind] = recheck;
-    for (const e of entries ?? []) {
-      const why = staleness(root, kind, e, tree, isClean, now);
-      if (why) recheck.push({ id: isPlainObject(e) && nonEmpty(e.id) ? e.id : null, why });
-      else reuse.push(e);
+    for (const { entry, why } of checked) {
+      const reason = why || (kind === 'baseline' ? '' : dirStaleness(entry, trees));
+      if (reason) recheck.push({ id: isPlainObject(entry) && nonEmpty(entry.id) ? entry.id : null, why: reason });
+      else reuse.push(entry);
     }
   }
   return out;
