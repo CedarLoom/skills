@@ -1,19 +1,11 @@
 // npm prepack script for @cedarloom/skills: compiles lib/*.mts to dist/*.mjs + *.d.mts.
 import { spawnSync } from 'node:child_process';
-import { realpathSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './main.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-
-function isMain(url) {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url));
-  } catch {
-    return false;
-  }
-}
 
 export function buildDist(root = ROOT) {
   rmSync(join(root, 'dist'), { recursive: true, force: true });
@@ -22,6 +14,8 @@ export function buildDist(root = ROOT) {
     cwd: root,
     stdio: 'inherit',
     windowsHide: true,
+    timeout: 300_000,
+    killSignal: 'SIGKILL',
   });
   if (result.status !== 0) {
     throw new Error(`tsc build failed with exit ${result.status ?? result.signal}`);

@@ -60,7 +60,7 @@ npm pack --dry-run
 
 ## Acknowledgements
 
-- [Agent Skills specification](https://agentskills.io/specification): its open skill directory and front matter specification is the format for skills in this repository.
+- [Agent Skills specification](https://agentskills.io/specification): its open skill directory and front matter specification is the format for skills in this repository. Some skills add Claude Code front matter keys (`argument-hint`, `disable-model-invocation`, `disallowed-tools`) that the specification does not define and its reference validator rejects.
 
 Full list: [Acknowledgements on the CedarLoom site](https://cedarloom.github.io/#acknowledgements).
 

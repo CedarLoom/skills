@@ -1,4 +1,4 @@
-// Each plugin of the marketplace installs into an empty Claude Code config with its dependencies and every skill folder.
+// The marketplace's one plugin installs into an empty Claude Code config with every skill folder.
 // Needs the `claude` binary: CI always has it, elsewhere the tests skip when absent.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -16,11 +16,9 @@ const claudeBin = executable('claude');
 const skip = !claudeBin && !process.env.CI;
 
 for (const { name, source } of marketplace.plugins) {
-  test(`${name} installs into an empty config with its dependencies and skills, all enabled`, { skip }, () => {
+  test(`${name} installs into an empty config with its skills, all enabled`, { skip }, () => {
     assert.ok(claudeBin, 'claude binary must be on PATH in CI');
-    const manifest = JSON.parse(readFileSync(join(root, source, '.claude-plugin/plugin.json'), 'utf8'));
-    const deps = (manifest.dependencies ?? []).map((d) => (typeof d === 'string' ? d : d.name));
-    const expected = [...new Set([name, ...deps])].map((n) => `${n}@${marketplace.name}`).sort();
+    const expected = [`${name}@${marketplace.name}`];
 
     const home = mkdtempSync(join(tmpdir(), 'plugin-install-'));
     const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' };

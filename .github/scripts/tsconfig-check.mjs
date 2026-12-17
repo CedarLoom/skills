@@ -1,5 +1,5 @@
 // Fails on a tracked tsconfig that is not strict: strict on and none of its flags turned off,
-// plus noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch on.
+// plus noUncheckedIndexedAccess, exactOptionalPropertyTypes, noImplicitOverride and noFallthroughCasesInSwitch on.
 // Usage: node .github/scripts/tsconfig-check.mjs
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

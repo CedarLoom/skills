@@ -1,7 +1,7 @@
 name: Release
 
 # Lockstep release-please workflow: keeps one release pull request open on main, creates the
-# GitHub Release on v<x.y.z>, pushes per-plugin `<plugin>--v<x.y.z>` tags, fast-forwards `stable`,
+# GitHub Release on v<x.y.z>, pushes the plugin's `<plugin>--v<x.y.z>` tag, fast-forwards `stable`,
 # and publishes `@cedarloom/skills` to npm via OIDC trusted publishing.
 on:
   push:
