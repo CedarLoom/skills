@@ -2,7 +2,7 @@
   "name": "cedarloom-skills",
   "displayName": "CedarLoom Skills",
   "version": "0.1.1",
-  "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, backlog, audit and maintain.",
+  "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, docket, backlog, audit and maintain.",
   "author": {
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"
@@ -13,6 +13,7 @@
   "dependencies": [
     "cedarloom-audit",
     "cedarloom-backlog",
+    "cedarloom-docket",
     "cedarloom-kaizen",
     "cedarloom-maintain",
     "cedarloom-refine",
