@@ -9,7 +9,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { GIT, gitArgs, gitOptions } from './lib/git.mts';
@@ -27,6 +27,8 @@ const QUESTION_KEYS = new Set(['question', 'context', 'options', 'recommended', 
 // A section with its body, or a placeholder, in one pass: values put in are never read as tags.
 const TOKEN = /\{\{#([a-z]+)\}\}([\s\S]*?)\{\{\/\1\}\}|\{\{([a-z]+)\}\}/g;
 const QUESTIONS = /\{\{#questions\}\}[\s\S]*?\{\{\/questions\}\}/;
+// What each question must show, so a reply (1 B, ok) means what the user saw.
+const SHOWN = ['{{n}}', '{{question}}', '{{#options}}', '{{key}}', '{{text}}', '{{/options}}', '{{recommended}}'];
 
 const readOrNull = (file: string) => {
   try { return readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
@@ -59,7 +61,8 @@ export function parseDocket(data: unknown): Docket {
         if (typeof options !== 'object' || options === null || Array.isArray(options) || Object.keys(options).length < 2) {
           throw new BadInput(`${at}.options must map at least two keys to their text`);
         }
-        out.options = {};
+        // No prototype: a key such as __proto__ stays an option.
+        out.options = Object.create(null) as Record<string, string>;
         for (const [key, text] of Object.entries(options)) {
           if (!/^\S+$/.test(key)) throw new BadInput(`${at}.options key "${key}" must be one word`);
           out.options[key] = line(text, `${at}.options.${key}`);
@@ -101,10 +104,12 @@ function layout(template: string): string {
   };
   const clean = (text: string) => uncomment(text.replace(/\r\n?/g, '\n')).replace(/^[ \t]*(\{\{[#/][a-z]+\}\})[ \t]*\n/gm, '$1');
   const own = clean(template);
-  if (QUESTIONS.test(own)) return own;
   const block = own.trim();
   if (!block) throw new BadInput('template: empty');
-  return clean(readFileSync(DEFAULT_TEMPLATE, 'utf8')).replace(QUESTIONS, () => `{{#questions}}${block}\n{{/questions}}`);
+  const text = QUESTIONS.test(own) ? own : clean(readFileSync(DEFAULT_TEMPLATE, 'utf8')).replace(QUESTIONS, () => `{{#questions}}${block}\n{{/questions}}`);
+  const missing = SHOWN.filter((tag) => !QUESTIONS.exec(text)?.[0].includes(tag));
+  if (missing.length) throw new BadInput(`template: each question must show ${SHOWN.join(' ')}; missing ${missing.join(' ')}`);
+  return text;
 }
 
 export function render(docket: Docket, template: string): string {
@@ -132,11 +137,20 @@ function projectTop(cwd: string, env: NodeJS.ProcessEnv): string {
   return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : cwd;
 }
 
-// The template files in the order they apply: the project's, the user's, the default.
-export function templateFiles(cwd: string, env: NodeJS.ProcessEnv = process.env): string[] {
+// The first template that exists: the project's, the user's, the default. The project's must stay inside the project, so a
+// link in a checkout cannot put another file of the user's into the conversation.
+export function pickTemplate(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  const top = projectTop(cwd, env);
+  const project = join(top, '.cedarloom', TEMPLATE);
+  let real: string | null = null;
+  try { real = realpathSync(project); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  if (real !== null) {
+    if (!real.startsWith(realpathSync(top) + sep)) throw new BadInput(`template ${project} leads outside the project`);
+    return readFileSync(real, 'utf8');
+  }
   const xdg = env['XDG_CONFIG_HOME'];
   const config = xdg && isAbsolute(xdg) ? xdg : join(env['HOME'] || homedir(), '.config');
-  return [join(projectTop(cwd, env), '.cedarloom', TEMPLATE), join(config, 'cedarloom', TEMPLATE), DEFAULT_TEMPLATE];
+  return readOrNull(join(config, 'cedarloom', TEMPLATE)) ?? readFileSync(DEFAULT_TEMPLATE, 'utf8');
 }
 
 function main(args: string[]): void {
@@ -160,9 +174,7 @@ function main(args: string[]): void {
   const docket = parseDocket(data);
   const given = values.template === undefined ? undefined : readOrNull(resolve(values.template));
   if (given === null) throw new BadInput(`template ${values.template} not found`);
-  const template = given ?? templateFiles(process.cwd()).map(readOrNull).find((text) => text !== null);
-  if (template === undefined) throw new Error(`no template found, not even ${DEFAULT_TEMPLATE}`);
-  process.stdout.write(render(docket, template));
+  process.stdout.write(render(docket, given ?? pickTemplate(process.cwd())));
 }
 
 function isMain(): boolean {

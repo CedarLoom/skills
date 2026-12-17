@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -100,6 +100,13 @@ The other commands use --out for a file path.
 Reply: 1 yes, 2 A, 3 keep
 `;
 
+const SHORT = '{{n}} {{question}}{{#options}} {{key}}={{text}}{{/options}} -> {{recommended}}';
+
+const SHORT_LINES = `1 Split the ticket? yes=two tickets, the parser first no=one ticket, the docs item dropped -> yes
+2 Which output format comes first? A=JSON B=CSV C=both at once -> A
+3 Name of the flag? -> keep
+`;
+
 const INLINE_FORMAT = '{{n}}) {{question}} [{{#options}}{{key}}={{text}}; {{/options}}] -> {{recommended}} ({{reason}})';
 
 const INLINE_OUTPUT = `The spec for the export command is drafted; three decisions remain before it is ready.
@@ -158,13 +165,26 @@ test('a custom template is followed: the project one over the user one, both ove
     assert.equal(user.status, 0, user.stderr);
     assert.equal(user.stdout, CUSTOM_OUTPUT);
 
-    writeAt(join(work, '.cedarloom/docket/template.md'), '{{summary}}\n{{#questions}}\n{{n}} {{question}}\n{{/questions}}\n');
+    writeAt(join(work, '.cedarloom/docket/template.md'), `{{summary}}\n{{#questions}}\n${SHORT}\n{{/questions}}\n`);
+    // A user path that cannot be read is never reached once the project template applies.
+    rmSync(join(config, 'cedarloom/docket/template.md'));
+    mkdirSync(join(config, 'cedarloom/docket/template.md'));
     const project = runDocket([questions], { cwd: sub, home, config });
     assert.equal(project.status, 0, project.stderr);
-    assert.equal(
-      project.stdout,
-      'The spec for the export command is drafted; three decisions remain before it is ready.\n1 Split the ticket?\n2 Which output format comes first?\n3 Name of the flag?\n',
-    );
+    assert.equal(project.stdout, `${DOCKET.summary}\n${SHORT_LINES}`);
+  });
+});
+
+test('a project template that leads outside the project is refused', () => {
+  assert.ok(GIT, 'git binary must be available');
+  withTemp(({ dir, home, config, work, questions }) => {
+    execFileSync(GIT, [...NO_FSMONITOR, '-C', work, 'init', '-q'], { ...gitOptions(), stdio: 'ignore' });
+    writeAt(join(dir, 'outside.md'), CUSTOM_TEMPLATE);
+    mkdirSync(join(work, '.cedarloom/docket'), { recursive: true });
+    symlinkSync(join(dir, 'outside.md'), join(work, '.cedarloom/docket/template.md'));
+    const r = runDocket([questions], { cwd: work, home, config });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /template .*template\.md leads outside the project/);
   });
 });
 
@@ -184,10 +204,12 @@ test('bad questions and templates exit 2 with the reason', () => {
     [{ ...DOCKET, questions: [{ ...DOCKET.questions[0], recommended: 'maybe' }] }, DEFAULT_TEMPLATE, /recommended must be one of its option keys: yes, no/],
     [{ ...DOCKET, questions: [{ ...DOCKET.questions[2], answer: 'x' }] }, DEFAULT_TEMPLATE, /questions\[0\]\.answer is no field/],
     [{ ...DOCKET, questions: [{ ...DOCKET.questions[0], options: { yes: 'only one' } }] }, DEFAULT_TEMPLATE, /at least two keys/],
-    [DOCKET, '{{summary}}\n{{#questions}}{{titel}}{{/questions}}', /\{\{titel\}\} is no placeholder here/],
-    [DOCKET, '{{summary}}\n{{#questions}}{{question}}', /\{\{#questions\}\} is no placeholder or closed section/],
-    [DOCKET, '{{#options}}{{key}}{{/options}}{{#questions}}{{n}}{{/questions}}', /\{\{#options\}\} is no section here/],
-    [DOCKET, '{{summary}} <!<!---->-- {{#questions}}{{n}}{{/questions}}', /a <!-- comment without its -->/],
+    [DOCKET, `{{summary}}\n{{#questions}}${SHORT} {{titel}}{{/questions}}`, /\{\{titel\}\} is no placeholder here/],
+    [DOCKET, `{{summary}}\n{{#questions}}${SHORT}`, /\{\{#questions\}\} is no placeholder or closed section/],
+    [DOCKET, `{{#options}}{{key}}{{/options}}{{#questions}}${SHORT}{{/questions}}`, /\{\{#options\}\} is no section here/],
+    [DOCKET, `{{summary}} <!<!---->-- {{#questions}}${SHORT}{{/questions}}`, /a <!-- comment without its -->/],
+    [DOCKET, '{{summary}}\n{{#questions}}{{n}}. {{question}}\n{{/questions}}', /must show .*; missing \{\{#options\}\} \{\{key\}\} \{\{text\}\} \{\{\/options\}\} \{\{recommended\}\}$/],
+    [DOCKET, '{{n}}. {{question}} -> {{recommended}}', /missing \{\{#options\}\} \{\{key\}\} \{\{text\}\} \{\{\/options\}\}$/],
   ];
   for (const [data, template, message] of bad) {
     assert.throws(() => render(parseDocket(data), template), (e) => e instanceof BadInput && message.test(e.message), String(message));
@@ -207,12 +229,17 @@ test('bad questions and templates exit 2 with the reason', () => {
 
 test('values are printed as text, never read as placeholders', () => {
   const data = { summary: 'Keep {{answer}} and $& as is.', questions: [{ ...DOCKET.questions[2], context: 'Two\n lines   here.' }] };
-  assert.equal(render(parseDocket(data), '{{summary}}\n{{#questions}}{{context}}\n{{/questions}}'), 'Keep {{answer}} and $& as is.\nTwo lines here.\n');
+  assert.equal(render(parseDocket(data), `{{summary}}\n{{#questions}}{{context}} ${SHORT}\n{{/questions}}`), 'Keep {{answer}} and $& as is.\nTwo lines here. 1 Name of the flag? -> keep\n');
+});
+
+test('an option keyed __proto__ stays an option', () => {
+  const json = '{"summary":"S.","questions":[{"question":"Q?","context":"C.","options":{"__proto__":"first","keep":"second"},"recommended":"__proto__","reason":"R."}]}';
+  assert.equal(render(parseDocket(JSON.parse(json)), `{{#questions}}${SHORT}{{/questions}}`).split('\n').at(-2), '1 Q? __proto__=first keep=second -> __proto__');
 });
 
 test('a comment leaves out its own lines only, never the line break after content', () => {
-  const template = '## Status <!-- shown first -->\n{{summary}}\n  <!-- one\n  question per line -->\n{{#questions}}\n{{n}}. {{question}}\n{{/questions}}';
-  assert.equal(render(parseDocket({ ...DOCKET, questions: [DOCKET.questions[2]] }), template), `## Status\n${DOCKET.summary}\n1. Name of the flag?\n`);
+  const template = `## Status <!-- shown first -->\n{{summary}}\n  <!-- one\n  question per line -->\n{{#questions}}\n${SHORT}\n{{/questions}}`;
+  assert.equal(render(parseDocket({ ...DOCKET, questions: [DOCKET.questions[2]] }), template), `## Status\n${DOCKET.summary}\n3 Name of the flag? -> keep\n`.replace('\n3 ', '\n1 '));
 });
 
 test('docket skill passes lint, documents its placeholders and is packaged like the other skills', () => {

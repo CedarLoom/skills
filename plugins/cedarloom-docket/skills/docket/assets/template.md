@@ -8,6 +8,9 @@ Placeholders, each written {{name}}:
   option key or answer, {{reason}} why, and the {{#options}} ... {{/options}} section, repeated per option.
 - In {{#options}}: {{key}} what the reply names (A, yes), {{text}} the option.
 
+Each question must show {{n}}, {{question}}, the {{#options}} section with {{key}} and {{text}}, and {{recommended}},
+so that a reply such as `1 B` or `ok` means what the user saw.
+
 A line holding only a section tag prints nothing, and runs of blank lines print as one. A template without a
 {{#questions}} section is the block of each question: it takes the place of the one below, and the summary and answer
 lines stay.
