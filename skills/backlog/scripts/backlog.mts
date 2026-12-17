@@ -7,15 +7,16 @@
 //        node backlog.mts mode [--json]
 //        node backlog.mts --help
 // Exit 0 ok, 1 refused, incomplete fetch, rate limit, skipped/failed apply, spec rewrite or failed ready-check, 2 bad input, 3 unexpected failure.
-import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { detectCedarLoom } from './lib/detect.mts';
 import type { CedarLoomCapabilities } from './lib/detect.mts';
-import { executable, gitArgs, gitOptions, trackedAt } from './lib/git.mts';
+import { executable, gitArgs, gitOptions } from './lib/git.mts';
 import { help } from './lib/help.mts';
+import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
 
 export const TRACKERS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli', 'pasted'] as const;
 export const STATES = ['open', 'closed', 'all'] as const;
@@ -175,7 +176,7 @@ interface IssueView {
   readonly blockedBy?: readonly string[] | undefined;
 }
 
-export class Refused extends Error {}
+export { Refused };
 export class BadInput extends Error {}
 export class RateLimited extends Error {}
 
@@ -1918,21 +1919,6 @@ export function detectMode(options: { readonly pathEnv?: string | undefined; rea
 const git = (root: string, ...args: string[]): string =>
   execFileSync(...gitArgs(root, args), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-const ignored = (root: string, path: string): boolean => {
-  const r = spawnSync(...gitArgs(root, ['check-ignore', '-q', '--', path]), gitOptions());
-  if (r.status !== 0 && r.status !== 1) throw new Error(`git check-ignore failed: ${r.error?.message ?? String(r.stderr).trim()}`);
-  return r.status === 0;
-};
-
-const isLink = (path: string): boolean => {
-  try {
-    return lstatSync(path).isSymbolicLink();
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw e;
-  }
-};
-
 function readRegularFile(path: string): string {
   if (path === '-') return readFileSync(0, 'utf8');
   let fd: number;
@@ -1970,34 +1956,11 @@ function readRegularNoFollow(path: string): string | null {
 
 // Local ledger folder: refuse links, tracked files or .gitignore rules that unignore it; ensure info/exclude covers it.
 export function ledgerDir(root: string): string {
-  for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/inventory.partial.json`, `${BASE}/applied.json`, `${BASE}/ledger.json`, `${BASE}/plan.json`]) {
-    if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
-  }
-  const hit = trackedAt(root, BASE);
-  if (hit) throw new Refused(`${hit} is tracked`);
-  const allIgnored = () => [
+  const paths = [
     'inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json', 'verdicts-probe.json',
     `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`,
-  ].every((name) => ignored(root, `${BASE}/${name}`));
-  if (!allIgnored()) {
-    const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
-    mkdirSync(dirname(exclude), { recursive: true });
-    const fd = openSync(exclude, constants.O_RDWR | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o644);
-    try {
-      if (!fstatSync(fd).isFile()) throw new Refused('git info/exclude is not a regular file');
-      const text = readFileSync(fd, 'utf8');
-      if (!text.split(/\r?\n/).includes(`${BASE}/`)) {
-        writeFileSync(fd, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
-      }
-    } finally {
-      closeSync(fd);
-    }
-    if (!allIgnored()) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
-  }
-  const dir = join(root, BASE);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (isLink(dir)) throw new Refused(`${BASE} is a link`);
-  return dir;
+  ].map((name) => `${BASE}/${name}`);
+  return prepareLocalFolder(root, BASE, { paths }).dir;
 }
 
 function writeJson(dir: string, name: string, value: unknown): void {

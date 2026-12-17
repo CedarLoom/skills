@@ -2,15 +2,16 @@
 // its sources.md, validated, and what the checkout builds on that no source covers.
 // Usage, from a clone of the repository or one of its worktrees: node scout.mts
 // Exit 0 ok, 1 refused (a bare clone, a link, tracked files, a folder git does not ignore), 2 a bad line in sources.md, 3 any other failure.
-import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gitArgs, gitOptions, trackedAt } from './lib/git.mts';
+import { gitArgs, gitOptions } from './lib/git.mts';
 import { help } from './lib/help.mts';
+import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
 
-export class Refused extends Error {}
+export { Refused };
 export class BadInput extends Error {}
 
 export type Source = { id: string; required: boolean; name: string } & ({ releases: string } | { repo: string; file: string } | { url: string });
@@ -25,46 +26,9 @@ const LINE = /^- `([^`]+)` (required|proposed): (.+), (\S.*)$/;
 
 const git = (root: string, ...args: string[]) => execFileSync(...gitArgs(root, args), { ...gitOptions(), encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-const isLink = (path: string) => {
-  try { return lstatSync(path).isSymbolicLink(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false; throw e; }
-};
-const list = (dir: string) => {
-  try { return readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
-};
-
-// Whether git ignores the folder itself: git does not descend into an ignored folder, so no negation can expose a file in it.
-// The folder must exist, or a rule for folders only (`dir/`) does not match.
-function ignored(root: string) {
-  const r = spawnSync(...gitArgs(root, ['check-ignore', '--', BASE]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  if (r.status !== 0 && r.status !== 1) throw new Error(`git check-ignore failed: ${r.error?.message ?? r.stderr.trim()}`);
-  return r.status === 0;
-}
-
 // The folder, local only: a link on its path or in it and tracked files in it are refused; else its line goes into info/exclude unless git already ignores it.
 export function prepare(root: string): string {
-  const dir = join(root, BASE);
-  for (const rel of ['.cedarloom', BASE]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
-  for (const name of list(dir)) if (isLink(join(dir, name))) throw new Refused(`${BASE}/${name} is a link`);
-  const hit = trackedAt(root, BASE);
-  if (hit) throw new Refused(`${hit} is tracked`);
-  // mode applies to a new folder only; no chmod of an existing one, since a swapped parent link would redirect it.
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (!ignored(root)) {
-    // --git-path answers relative to the repository root, or absolute in a linked worktree.
-    const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
-    mkdirSync(dirname(exclude), { recursive: true });
-    // One descriptor for the type check, read and append: no path race, no symlink follow and no wait on a FIFO.
-    const fd = openSync(exclude, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-    try {
-      if (!fstatSync(fd).isFile()) throw new Error(`${exclude} is no regular file`);
-      const text = readFileSync(fd, 'utf8');
-      if (!text.split(/\r?\n/).includes(`${BASE}/`)) appendFileSync(fd, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
-    } finally {
-      closeSync(fd);
-    }
-    if (!ignored(root)) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
-  }
-  return dir;
+  return prepareLocalFolder(root, BASE).dir;
 }
 
 // A page source: public https only, never a local name or an address.

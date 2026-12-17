@@ -2,13 +2,14 @@
 // The maintain pass's local knowledge base in .cedarloom/knowledge/ (knowledge.md): `read` sorts the stored entries into reuse and re-check, `write` stores new ones and drops those whose proof file or folder is gone.
 // Usage, from the repository: node knowledge.mts read | node knowledge.mts write < entries.json
 // read prints { reuse, recheck, ignored }; write takes { <kind>: [entry, ...] } on stdin and prints { written, dropped, removed, excluded }. Exit 0 ok, 1 refused (a link in the base's path, a tracked base, a base git does not ignore), 2 bad input, 3 any other failure (git, the file system).
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, resolve, sep } from 'node:path';
+import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gitArgs, gitOptions, trackedAt } from './lib/git.mts';
+import { gitArgs, gitOptions } from './lib/git.mts';
 import { help } from './lib/help.mts';
+import { Refused, prepareLocalFolder, refuseSharedFolder } from './lib/local-folder.mts';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
 const VERDICTS: unknown[] = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];
@@ -23,7 +24,7 @@ const OBJECT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export class Refused extends Error {}
+export { Refused };
 export class BadInput extends Error {}
 
 // An entry as stored, read from a kind's file unchecked: storedProblem checks it. The checked fields stay unknown.
@@ -109,17 +110,6 @@ const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() 
 // A stored path names a file or folder inside the repository: relative, with / separators, no .. segment, no trailing / and not . (the whole repository is tree).
 const insidePath = (p: unknown): p is string => nonEmpty(p) && p !== '.' && !p.startsWith('/') && !p.endsWith('/') && !p.includes('\\') && !p.split('/').includes('..') && posix.normalize(p) === p;
 
-// A link in the base's path would let a write or a later delete of the folder leave the repository; a tracked base, or a submodule at .cedarloom, holds entries the repository chose, not this machine's passes.
-function refuseShared(root: string): void {
-  for (const rel of ['.cedarloom', BASE, ...KINDS.map((k) => `${BASE}/${k}.json`)]) {
-    let link = false;
-    try { link = lstatSync(join(root, rel)).isSymbolicLink(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-    if (link) throw new Refused(`${rel} is a link`);
-  }
-  const hit = trackedAt(root, BASE);
-  if (hit) throw new Refused(`${hit} is tracked`);
-}
-
 // The reason a verdict cannot stand, or '' when its fields are complete.
 function verdictProblem(e: Stored): string {
   if (!nonEmpty(e.part) || !nonEmpty(e.file) || !nonEmpty(e.name)) return 'a verdict needs part, file and name';
@@ -178,7 +168,7 @@ function staleness(root: string, kind: string, e: Stored, tree: string, isClean:
 }
 
 export function readBase(root: string, now: Date) {
-  refuseShared(root);
+  refuseSharedFolder(root, BASE);
   const tree = git(root, 'rev-parse', 'HEAD^{tree}');
   const isClean = clean(root);
   const out: { reuse: Record<string, Stored[]>; recheck: Record<string, { id: string | null; why: string }[]>; ignored: string[] } = { reuse: {}, recheck: {}, ignored: [] };
@@ -267,49 +257,19 @@ function capped(entries: Stored[]): { entries: Stored[]; dropped: number } {
 // The file a write fills before it renames it over the kind's file.
 const tempOf = (path: string) => `${path}.${process.pid}.tmp`;
 
-// Whether git ignores the file of every kind and its temporary file; check-ignore prints each ignored path and exits 0 when it printed one, 1 when none.
-function allIgnored(root: string): boolean {
-  const paths = KINDS.flatMap((k) => [`${BASE}/${k}.json`, tempOf(`${BASE}/${k}.json`)]);
-  const check = spawnSync(...gitArgs(root, ['--no-literal-pathspecs', 'check-ignore', '--', ...paths]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  if (check.status !== 0 && check.status !== 1) throw new Error(`git check-ignore failed: ${check.error?.message ?? check.stderr.trim()}`);
-  return check.stdout.split('\n').filter(Boolean).length === paths.length;
-}
-
-// Adds .cedarloom/knowledge/ to the repository's info/exclude unless git already ignores every file of the base; returns whether it added the line.
-function keepLocal(root: string): boolean {
-  if (allIgnored(root)) return false;
-  // --git-path answers relative to the repository root, or absolute in a linked worktree.
-  const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
-  mkdirSync(dirname(exclude), { recursive: true });
-  // One descriptor for the type check, read and append: no path race, no symlink follow and no wait on a FIFO.
-  const fd = openSync(exclude, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  let added = false;
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${exclude} is no regular file`);
-    const text = readFileSync(fd, 'utf8');
-    added = !text.split(/\r?\n/).includes(`${BASE}/`);
-    if (added) appendFileSync(fd, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
-  } finally {
-    closeSync(fd);
-  }
-  // A negation in .gitignore outranks info/exclude.
-  if (!allIgnored(root)) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
-  return added;
-}
-
 export function writeBase(root: string, input: unknown, now: Date) {
   if (!isPlainObject(input)) throw new BadInput('input must be an object of kind to entries');
   for (const [kind, list] of Object.entries(input)) {
     if (!KINDS.includes(kind)) throw new BadInput(`unknown kind ${kind}; kinds: ${KINDS.join(', ')}`);
     if (!Array.isArray(list)) throw new BadInput(`${kind} must be a list of entries`);
   }
-  refuseShared(root);
+  refuseSharedFolder(root, BASE);
   const context: Context = { commit: git(root, 'rev-parse', 'HEAD'), tree: git(root, 'rev-parse', 'HEAD^{tree}'), isClean: clean(root), date: now.toISOString().slice(0, 10) };
   // Every entry is checked before the first write, so bad input changes nothing.
   const incoming: Record<string, Stored[]> = Object.fromEntries(Object.entries(input).map(([kind, list]) => [kind, (list as Input[]).map((e) => stored(root, kind, e, context))]));
-  const excluded = keepLocal(root);
-  const dir = join(root, BASE);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const { dir, excluded } = prepareLocalFolder(root, BASE, {
+    paths: KINDS.flatMap((k) => [`${BASE}/${k}.json`, tempOf(`${BASE}/${k}.json`)]),
+  });
   chmodSync(dir, 0o700);
   const out: { written: Record<string, number>; dropped: Record<string, number>; removed: Record<string, number>; excluded: boolean } = { written: {}, dropped: {}, removed: {}, excluded };
   // Every kind, so an entry whose proof file is gone leaves also when the pass writes nothing of its kind.
