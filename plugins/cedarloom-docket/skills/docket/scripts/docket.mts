@@ -89,7 +89,7 @@ function fill(text: string, scopes: Scope[]): string {
 // The template's text: comments and the lines of standalone section tags left out; one without a questions section is the
 // block of each question inside the default template.
 function layout(template: string): string {
-  const clean = (text: string) => text.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->[ \t]*\n?/g, '').replace(/^[ \t]*(\{\{[#/][a-z]+\}\})[ \t]*\n/gm, '$1');
+  const clean = (text: string) => text.replace(/\r\n?/g, '\n').replace(/^[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*(?:\n|$)/gm, '').replace(/<!--[\s\S]*?-->/g, '').replace(/^[ \t]*(\{\{[#/][a-z]+\}\})[ \t]*\n/gm, '$1');
   const own = clean(template);
   if (QUESTIONS.test(own)) return own;
   const block = own.trim();
@@ -130,10 +130,20 @@ export function templateFiles(cwd: string, env: NodeJS.ProcessEnv = process.env)
 }
 
 function main(args: string[]): void {
-  const { values, positionals } = parseArgs({ args, options: { template: { type: 'string' } }, allowPositionals: true });
-  if (positionals.length !== 1) throw new BadInput('usage: node docket.mts <questions file> [--template <file>]');
+  const usage = 'usage: node docket.mts <questions file> [--template <file>]';
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options: { template: { type: 'string' } }, allowPositionals: true });
+  } catch (e) {
+    if (String((e as NodeJS.ErrnoException).code).startsWith('ERR_PARSE_ARGS_')) throw new BadInput(`${(e as Error).message}; ${usage}`);
+    throw e;
+  }
+  const { values, positionals } = parsed;
+  if (positionals.length !== 1) throw new BadInput(usage);
+  const text = readOrNull(resolve(positionals[0] ?? ''));
+  if (text === null) throw new BadInput(`questions file ${positionals[0]} not found`);
   let data: unknown;
-  try { data = JSON.parse(readFileSync(resolve(positionals[0] ?? ''), 'utf8')); } catch (e) {
+  try { data = JSON.parse(text); } catch (e) {
     if (e instanceof SyntaxError) throw new BadInput(`questions file: ${e.message}`);
     throw e;
   }

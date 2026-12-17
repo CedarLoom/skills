@@ -196,12 +196,22 @@ test('bad questions and templates exit 2 with the reason', () => {
     const r = runDocket([join(dir, 'bad.json')], { cwd: work, home, config });
     assert.equal(r.status, 2);
     assert.match(r.stderr, /^docket: questions file: /);
+    for (const [args, message] of [[[join(dir, 'none.json')], /questions file .*none\.json not found/], [[join(dir, 'bad.json'), '--format', 'x'], /Unknown option '--format'.*; usage: node docket\.mts/]]) {
+      const missing = runDocket(args, { cwd: work, home, config });
+      assert.equal(missing.status, 2, missing.stderr);
+      assert.match(missing.stderr, message);
+    }
   });
 });
 
 test('values are printed as text, never read as placeholders', () => {
-  const data = { summary: 'Keep {{answer}} as is.', questions: [{ ...DOCKET.questions[2], context: 'Two\n lines   here.' }] };
-  assert.equal(render(parseDocket(data), '{{summary}}\n{{#questions}}{{context}}\n{{/questions}}'), 'Keep {{answer}} as is.\nTwo lines here.\n');
+  const data = { summary: 'Keep {{answer}} and $& as is.', questions: [{ ...DOCKET.questions[2], context: 'Two\n lines   here.' }] };
+  assert.equal(render(parseDocket(data), '{{summary}}\n{{#questions}}{{context}}\n{{/questions}}'), 'Keep {{answer}} and $& as is.\nTwo lines here.\n');
+});
+
+test('a comment leaves out its own lines only, never the line break after content', () => {
+  const template = '## Status <!-- shown first -->\n{{summary}}\n  <!-- one\n  question per line -->\n{{#questions}}\n{{n}}. {{question}}\n{{/questions}}';
+  assert.equal(render(parseDocket({ ...DOCKET, questions: [DOCKET.questions[2]] }), template), `## Status\n${DOCKET.summary}\n1. Name of the flag?\n`);
 });
 
 test('docket skill passes lint, documents its placeholders and is packaged like the other skills', () => {
