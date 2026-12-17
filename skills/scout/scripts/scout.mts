@@ -2,15 +2,16 @@
 // its sources.md, validated, and what the checkout builds on that no source covers.
 // Usage, from a clone of the repository or one of its worktrees: node scout.mts
 // Exit 0 ok, 1 refused (a bare clone, a link, tracked files, a folder git does not ignore), 2 a bad line in sources.md, 3 any other failure.
-import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gitArgs, gitOptions, trackedAt } from './lib/git.mts';
+import { gitArgs, gitOptions } from './lib/git.mts';
 import { help } from './lib/help.mts';
+import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
 
-export class Refused extends Error {}
+export { Refused };
 export class BadInput extends Error {}
 
 export type Source = { id: string; required: boolean; name: string } & ({ releases: string } | { repo: string; file: string } | { url: string });
@@ -25,46 +26,9 @@ const LINE = /^- `([^`]+)` (required|proposed): (.+), (\S.*)$/;
 
 const git = (root: string, ...args: string[]) => execFileSync(...gitArgs(root, args), { ...gitOptions(), encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-const isLink = (path: string) => {
-  try { return lstatSync(path).isSymbolicLink(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false; throw e; }
-};
-const list = (dir: string) => {
-  try { return readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
-};
-
-// Whether git ignores the folder itself: git does not descend into an ignored folder, so no negation can expose a file in it.
-// The folder must exist, or a rule for folders only (`dir/`) does not match.
-function ignored(root: string) {
-  const r = spawnSync(...gitArgs(root, ['check-ignore', '--', BASE]), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  if (r.status !== 0 && r.status !== 1) throw new Error(`git check-ignore failed: ${r.error?.message ?? r.stderr.trim()}`);
-  return r.status === 0;
-}
-
 // The folder, local only: a link on its path or in it and tracked files in it are refused; else its line goes into info/exclude unless git already ignores it.
 export function prepare(root: string): string {
-  const dir = join(root, BASE);
-  for (const rel of ['.cedarloom', BASE]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
-  for (const name of list(dir)) if (isLink(join(dir, name))) throw new Refused(`${BASE}/${name} is a link`);
-  const hit = trackedAt(root, BASE);
-  if (hit) throw new Refused(`${hit} is tracked`);
-  // mode applies to a new folder only; no chmod of an existing one, since a swapped parent link would redirect it.
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (!ignored(root)) {
-    // --git-path answers relative to the repository root, or absolute in a linked worktree.
-    const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
-    mkdirSync(dirname(exclude), { recursive: true });
-    // One descriptor for the type check, read and append: no path race, no symlink follow and no wait on a FIFO.
-    const fd = openSync(exclude, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-    try {
-      if (!fstatSync(fd).isFile()) throw new Error(`${exclude} is no regular file`);
-      const text = readFileSync(fd, 'utf8');
-      if (!text.split(/\r?\n/).includes(`${BASE}/`)) appendFileSync(fd, `${text && !text.endsWith('\n') ? '\n' : ''}${BASE}/\n`);
-    } finally {
-      closeSync(fd);
-    }
-    if (!ignored(root)) throw new Refused(`git does not ignore ${BASE}/ even with the line in info/exclude: a .gitignore rule keeps it`);
-  }
-  return dir;
+  return prepareLocalFolder(root, BASE).dir;
 }
 
 // A page source: public https only, never a local name or an address.
@@ -117,19 +81,45 @@ const PROGRAM_CALL = /(?<![\w.:])([\w.:]+)\(\s*(?:\[\s*)?(['"`])([^'"`\s]+)\2/g;
 // The calls that start a program by name: Node.js, execa, Python subprocess, Go exec.Command, Rust Command::new and the usual lookup helpers.
 const SPAWNS = /^(spawn|spawnsync|exec|execsync|execfile|execfilesync|execa|execasync|run|sh|program|programof|which|onpath|popen|call|check_call|check_output|command)$|(^|::)command::new$/i;
 
+type ManifestKind = 'package' | 'requirements' | 'pyproject' | 'gomod' | 'cargo' | 'gemfile' | 'action';
+type ContentKind = 'dockerfile' | 'devcontainer' | 'compose' | 'source';
+
+// One owner for path rules so missing() skips non-matching files before openSync without drifting from items().
+function classify(path: string): [ManifestKind | undefined, ContentKind | undefined] | undefined {
+  // Test fixtures declare what the tests need, not what the project builds on.
+  if (/(^|\/)(tests?|__tests__|fixtures?)\//.test(path) || /[._-](test|spec)\.[^.]+$/.test(path)) return undefined;
+  const base = path.split('/').pop() ?? '';
+  const manifest: ManifestKind | undefined =
+    base === 'package.json' ? 'package' :
+    /^requirements.*\.txt$/.test(base) ? 'requirements' :
+    base === 'pyproject.toml' ? 'pyproject' :
+    base === 'go.mod' ? 'gomod' :
+    base === 'Cargo.toml' ? 'cargo' :
+    base === 'Gemfile' ? 'gemfile' :
+    /\.ya?ml$/.test(base) && (/(^|\/)\.github\//.test(path) || /^action\.ya?ml$/.test(base)) ? 'action' :
+    undefined;
+  const content: ContentKind | undefined =
+    /^(Dockerfile|Containerfile)(\..+)?$|\.(Dockerfile|dockerfile|Containerfile)$/.test(base) ? 'dockerfile' :
+    /^\.?devcontainer\.json$/.test(base) ? 'devcontainer' :
+    /^(docker-)?compose.*\.ya?ml$/.test(base) ? 'compose' :
+    /\.([cm]?[jt]s|[jt]sx|py|go|rs|rb)$/.test(base) ? 'source' :
+    undefined;
+  return manifest || content ? [manifest, content] : undefined;
+}
+
 // What one tracked file builds on: manifest dependencies, workflow actions, base images and the programs the code starts by name.
 // shortcut: line patterns, no manifest parser (pyproject `[project]` dependencies only, no Poetry); add a parser when a missed item matters.
 export function items(path: string, text: string): Item[] {
+  const match = classify(path);
+  if (!match) return [];
+  const [manifest, content] = match;
   const out: Item[] = [];
   // An editor's byte-order mark would hide a line-start pattern's match on the first line.
   text = text.replace(/^\uFEFF/, '');
   // A name the agent looks up must be a package or image name: no variable, space or shell character.
   const add = (kind: Item['kind'], name: string | undefined) => { if (name && /^@?[\w.+:-]+(\/[\w.+:-]+)*$/.test(name)) out.push({ kind, name, file: path }); };
-  const base = path.split('/').pop() ?? '';
-  // Test fixtures declare what the tests need, not what the project builds on.
-  if (/(^|\/)(tests?|__tests__|fixtures?)\//.test(path) || /[._-](test|spec)\.[^.]+$/.test(path)) return out;
   const all = (re: RegExp) => [...text.matchAll(re)].map((m) => m[1]);
-  if (base === 'package.json') {
+  if (manifest === 'package') {
     let json: unknown;
     // A malformed package.json declares nothing.
     try { json = JSON.parse(text); } catch { return out; }
@@ -138,10 +128,10 @@ export function items(path: string, text: string): Item[] {
       const deps = object(json) ? json[key] : undefined;
       if (object(deps)) for (const name of Object.keys(deps)) if (!name.startsWith('@types/')) add('dependency', name);
     }
-  } else if (/^requirements.*\.txt$/.test(base)) {
+  } else if (manifest === 'requirements') {
     // A URL or VCS line names no package.
     for (const line of text.split('\n')) if (!line.includes('://')) add('dependency', /^([A-Za-z0-9][\w.-]*)/.exec(line)?.[1]);
-  } else if (base === 'pyproject.toml') {
+  } else if (manifest === 'pyproject') {
     // The first `dependencies = [` alone: when its list finds no closing `]`, no later one does.
     const open = /^dependencies\s*=\s*\[/m.exec(text);
     const close = /([\s\S]*?)\]\s*(#.*)?$/my;
@@ -149,9 +139,9 @@ export function items(path: string, text: string): Item[] {
     const deps = (close.exec(text)?.[1] ?? '').replace(/#.*/g, '');
     // The first quoted name of each entry; a marker such as `python_version < '3.11'` sits inside the same string.
     for (const m of deps.matchAll(/(?:^|[,\n])[^\S\n]*["']([A-Za-z0-9][\w.-]*)/g)) add('dependency', m[1]);
-  } else if (base === 'go.mod') {
+  } else if (manifest === 'gomod') {
     for (const line of text.split('\n')) if (!line.includes('// indirect')) add('dependency', /^\s*(?:require\s+)?([^\s.]+\.[^\s/]+\/\S+)\s+v\S+/.exec(line)?.[1]);
-  } else if (base === 'Cargo.toml') {
+  } else if (manifest === 'cargo') {
     let deps = false;
     for (const line of text.split('\n')) {
       const header = /^\s*\[([^\]]+)\]/.exec(line)?.[1];
@@ -160,22 +150,22 @@ export function items(path: string, text: string): Item[] {
         add('dependency', /(?:^|\.)(?:dev-|build-)?dependencies\.([\w-]+)$/.exec(header)?.[1]);
       } else if (deps) add('dependency', /^([\w-]+)\s*=/.exec(line)?.[1]);
     }
-  } else if (base === 'Gemfile') {
+  } else if (manifest === 'gemfile') {
     for (const name of all(/^[ \t]*gem\s+['"]([^'"]+)['"]/gm)) add('dependency', name);
-  } else if (/\.ya?ml$/.test(base) && (/(^|\/)\.github\//.test(path) || /^action\.ya?ml$/.test(base))) {
+  } else if (manifest === 'action') {
     for (const uses of all(/^[ \t]*(?:-[ \t]*)?uses:\s*['"]?([^'"\s@#]+)@/gm)) if (!uses?.startsWith('./') && !uses?.startsWith('docker://')) add('action', uses?.split('/').slice(0, 2).join('/'));
   }
-  if (/^(Dockerfile|Containerfile)(\..+)?$|\.(Dockerfile|dockerfile|Containerfile)$/.test(base)) {
+  if (content === 'dockerfile') {
     const stages = new Set<string>();
     for (const m of text.matchAll(/^[ \t]*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/gim)) {
       if (m[1] && m[1] !== 'scratch' && !stages.has(m[1].toLowerCase())) add('image', image(m[1]));
       if (m[2]) stages.add(m[2].toLowerCase());
     }
-  } else if (/^\.?devcontainer\.json$/.test(base)) {
+  } else if (content === 'devcontainer') {
     add('image', image(/"image"\s*:\s*"([^"]+)"/.exec(text)?.[1]));
-  } else if (/^(docker-)?compose.*\.ya?ml$/.test(base)) {
+  } else if (content === 'compose') {
     for (const name of all(/^[ \t]*image:\s*['"]?([^'"\s#]+)/gm)) add('image', image(name));
-  } else if (/\.([cm]?[jt]s|[jt]sx|py|go|rs|rb)$/.test(base)) {
+  } else if (content === 'source') {
     for (const m of text.matchAll(PROGRAM_CALL)) {
       const [, callee = '', , arg = ''] = m;
       if (SPAWNS.test(callee.split('.').pop() ?? '') && /^([A-Za-z][\w.+-]*|\/[\w./+-]+)$/.test(arg)) add('program', arg.split('/').pop());
@@ -211,6 +201,7 @@ export function missing(checkout: string, files: string[], { sources, skipped }:
   const seen = new Set<string>();
   const out: Item[] = [];
   for (const file of files) {
+    if (!classify(file)) continue;
     // One descriptor for the type check and the read: a link, a submodule or a deleted file is not this checkout's text,
     // and a file over 1 MB is generated or vendored.
     let fd: number;
