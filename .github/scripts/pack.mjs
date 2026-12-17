@@ -18,7 +18,7 @@ export function buildDist(root = ROOT) {
     killSignal: 'SIGKILL',
   });
   if (result.status !== 0) {
-    throw new Error(`tsc build failed with exit ${result.status ?? result.signal}`);
+    throw new Error(`tsc build failed with exit ${result.status ?? result.signal}${result.error ? `: ${result.error.message}` : ''}`);
   }
 }
 

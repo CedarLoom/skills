@@ -284,10 +284,15 @@ function classify(root: string, cfg: Config, files: Record<string, FileInfo>, te
     hop = [...next];
     for (const p of hop) whole.add(p);
   }
-  // A CLAUDE.md that links to AGENTS.md is one text: count each target once.
+  // A CLAUDE.md that links to AGENTS.md is one text, and a skill file linked into a second skills folder one listing:
+  // count each target once.
   const seen = new Set<string>();
+  const listedOnce = new Set<string>();
   for (const [p, f] of Object.entries(files)) {
-    const real = whole.has(p) ? realpathSync(join(root, p)) : null;
+    const target = realpathSync(join(root, p));
+    if (listedOnce.has(target)) f.listed = 0;
+    listedOnce.add(target);
+    const real = whole.has(p) ? target : null;
     f.always = real && !seen.has(real) ? f.tokens : f.listed;
     if (real) seen.add(real);
   }

@@ -65,7 +65,7 @@ jobs:
           echo "number=$pr" >> "$GITHUB_OUTPUT"
       - if: ${{ steps.pr.outputs.number != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: # zizmor: ignore[artipacked] the job pushes stable and plugin tags with these credentials
+        with: # zizmor: ignore[artipacked] the job pushes stable and the plugin tag with these credentials
           fetch-depth: 0
       - id: v
         if: ${{ steps.pr.outputs.number != '' }}

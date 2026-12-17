@@ -225,6 +225,7 @@ export function validateClaudeMarketplace(data, root, expectedVersion, rel = '.c
     if (!isRecord(entry)) { errors.push(`${label}: must be an object`); continue; }
     if (typeof entry.name !== 'string' || !entry.name.trim()) { errors.push(`${label}: name is required`); continue; }
     if (listed.has(entry.name)) errors.push(`${label}: duplicate plugin name "${entry.name}"`);
+    listed.add(entry.name);
     if (typeof entry.source !== 'string' || !entry.source.startsWith('./')) {
       errors.push(`${label}: source must start with "./"`);
       continue;
@@ -244,7 +245,6 @@ export function validateClaudeMarketplace(data, root, expectedVersion, rel = '.c
     }
     if (typeof manifest.description !== 'string' || !manifest.description.trim()) errors.push(`${manifestRel}: description is required`);
     if (typeof manifest.license !== 'string' || !manifest.license.trim()) errors.push(`${manifestRel}: license is required`);
-    listed.add(entry.name);
   }
   return errors;
 }

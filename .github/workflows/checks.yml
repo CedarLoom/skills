@@ -82,7 +82,7 @@ jobs:
           node .github/scripts/check.mjs --only manifests
       - name: Validation fixtures
         run: node --test .github/scripts/plugin-validate.test.mjs
-      - name: Install each plugin into an empty config
+      - name: Install the plugin into an empty config
         run: node --test .github/scripts/plugin-install.test.mjs
 
   tests:
