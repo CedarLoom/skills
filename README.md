@@ -8,12 +8,12 @@ Every skill runs standalone with Node.js built-ins and zero external runtime dep
 
 ## Install
 
-One plugin, `cl`, carries every skill and the kaizen mishap hook.
+One plugin, `skills`, carries every skill and the kaizen mishap hook.
 
-- **Claude Code:** `claude plugin marketplace add CedarLoom/skills#stable && claude plugin install cl@cedarloom-skills`
-- **Codex:** `codex plugin marketplace add CedarLoom/skills@stable && codex plugin add cl@cedarloom-skills`
+- **Claude Code:** `claude plugin marketplace add CedarLoom/skills#stable && claude plugin install skills@cedarloom-skills`
+- **Codex:** `codex plugin marketplace add CedarLoom/skills@stable && codex plugin add skills@cedarloom-skills`
 - **Antigravity:** `agy plugin install https://github.com/CedarLoom/skills/tree/stable`
-- **GitHub Copilot CLI:** `copilot plugin marketplace add CedarLoom/skills && copilot plugin install cl@cedarloom-skills`
+- **GitHub Copilot CLI:** `copilot plugin marketplace add CedarLoom/skills && copilot plugin install skills@cedarloom-skills`
 - **OpenCode / Node.js:** `npm install @cedarloom/skills`, then add its `skills` folder to `skills` in `opencode.json` ([OpenCode skills](https://opencode.ai/docs/skills)); with CedarLoom, the `cedarloom` plugin registers them.
 
 ## Use
@@ -22,8 +22,8 @@ Claude Code and Codex list a plugin's skills under the plugin's name. Claude Cod
 
 | Host | Type | Listed as |
 | --- | --- | --- |
-| Claude Code | `/refine` or `/cl:refine` | `/cl:refine` |
-| Codex | `$cl:refine` | `$cl:refine` |
+| Claude Code | `/refine` or `/skills:refine` | `/skills:refine` |
+| Codex | `$skills:refine` | `$skills:refine` |
 | Antigravity | `/refine` | `/refine` |
 
 ## Packaging

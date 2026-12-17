@@ -11,7 +11,7 @@ import { tsconfigErrors } from '../.github/scripts/tsconfig-check.mjs';
 test('validateAgentPluginManifest enforces Agent Plugins 1.0 closed schema', () => {
   const valid = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-    name: 'cl',
+    name: 'skills',
     version: '0.1.0',
     description: 'Portable skills.',
     author: { name: 'CedarLoom', url: 'https://github.com/CedarLoom' },
@@ -32,7 +32,7 @@ test('validateCodexMarketplace enforces strict keys and existing local path', ()
       name: 'cedarloom-skills',
       interface: { displayName: 'CedarLoom Skills' },
       plugins: [{
-        name: 'cl',
+        name: 'skills',
         source: { source: 'local', path: '.' },
         policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
         category: 'Development',
@@ -44,7 +44,7 @@ test('validateCodexMarketplace enforces strict keys and existing local path', ()
       ...valid,
       extraTop: 1,
       plugins: [{
-        name: 'cl',
+        name: 'skills',
         description: 'not allowed in strict codex entry',
         source: { source: 'local', path: './plugins/missing' },
         policy: { installation: 'INVALID' },
@@ -60,7 +60,7 @@ test('validateCodexMarketplace enforces strict keys and existing local path', ()
   }
 });
 
-test('validateRepoManifests enforces the cl plugin name across root manifests and marketplaces', () => {
+test('validateRepoManifests enforces the skills plugin name across root manifests and marketplaces', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-repo-manifests-'));
   try {
     mkdirSync(join(dir, '.claude-plugin'), { recursive: true });
@@ -72,13 +72,13 @@ test('validateRepoManifests enforces the cl plugin name across root manifests an
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.2.0' }));
     writeFileSync(join(dir, 'plugin.json'), JSON.stringify({
       $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-      name: 'cedarloom-skills',
+      name: 'cl',
       version: '0.2.0',
       description: 'Demo.',
       license: 'MIT',
     }));
     writeFileSync(join(dir, '.claude-plugin/plugin.json'), JSON.stringify({
-      name: 'cl',
+      name: 'skills',
       version: '0.2.0',
       description: 'Demo.',
       license: 'MIT',
@@ -91,40 +91,40 @@ test('validateRepoManifests enforces the cl plugin name across root manifests an
     writeFileSync(join(dir, '.claude-plugin/marketplace.json'), JSON.stringify({
       name: 'cedarloom-skills',
       owner: { name: 'CedarLoom' },
-      plugins: [{ name: 'cl', source: './' }, { name: 'extra', source: './' }],
+      plugins: [{ name: 'skills', source: './' }, { name: 'extra', source: './' }],
     }));
     writeFileSync(join(dir, '.agents/plugins/marketplace.json'), JSON.stringify({
       name: 'cedarloom-skills',
-      plugins: [{ name: 'cl', source: { source: 'local', path: '.' } }],
+      plugins: [{ name: 'skills', source: { source: 'local', path: '.' } }],
     }));
     writeFileSync(join(dir, '.github/plugin/marketplace.json'), JSON.stringify({
       name: 'cedarloom-skills',
       owner: { name: 'CedarLoom' },
-      plugins: [{ name: 'cl', description: 'Demo.', version: '0.2.0', source: '.' }],
+      plugins: [{ name: 'skills', description: 'Demo.', version: '0.2.0', source: '.' }],
     }));
     writeFileSync(join(dir, 'skills/demo/SKILL.md'), '---\nname: demo\ndescription: "Demo."\n---\n');
 
     const errs = validateRepoManifests(dir, { runCli: false });
-    assert.ok(errs.some((e) => e.includes('plugin.json: name must be "cl"')));
-    assert.ok(errs.some((e) => e.includes('.codex-plugin/plugin.json: name must be "cl"')));
-    assert.ok(errs.some((e) => e.includes('.claude-plugin/marketplace.json: plugins must list only "cl"')));
+    assert.ok(errs.some((e) => e.includes('plugin.json: name must be "skills"')));
+    assert.ok(errs.some((e) => e.includes('.codex-plugin/plugin.json: name must be "skills"')));
+    assert.ok(errs.some((e) => e.includes('.claude-plugin/marketplace.json: plugins must list only "skills"')));
 
     writeFileSync(join(dir, 'plugin.json'), JSON.stringify({
       $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-      name: 'cl',
+      name: 'skills',
       version: '0.2.0',
       description: 'Demo.',
       license: 'MIT',
     }));
     writeFileSync(join(dir, '.codex-plugin/plugin.json'), JSON.stringify({
-      name: 'cl',
+      name: 'skills',
       version: '0.2.0',
       skills: './skills/',
     }));
     writeFileSync(join(dir, '.claude-plugin/marketplace.json'), JSON.stringify({
       name: 'cedarloom-skills',
       owner: { name: 'CedarLoom' },
-      plugins: [{ name: 'cl', source: './' }],
+      plugins: [{ name: 'skills', source: './' }],
     }));
     assert.deepEqual(validateRepoManifests(dir, { runCli: false }), []);
   } finally {
