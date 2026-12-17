@@ -79,7 +79,7 @@ test('release.yml creates one Release on v<version> and pushes the plugin <plugi
     ]);
 
     mkdirSync(join(dir, '.claude-plugin'), { recursive: true });
-    writeFileSync(join(dir, '.claude-plugin/plugin.json'), '{"name":"skills"}\n');
+    writeFileSync(join(dir, '.claude-plugin/plugin.json'), '{"name":"cedarloom-skills"}\n');
     mkdirSync(join(dir, 'git-calls'));
     const gitStub = [
       'n=0',
@@ -100,9 +100,9 @@ test('release.yml creates one Release on v<version> and pushes the plugin <plugi
       .sort((a, b) => Number(a) - Number(b))
       .map((f) => readFileSync(join(dir, 'git-calls', f), 'utf8').split('\0').slice(0, -1));
     assert.deepEqual(gitCalls, [
-      ['ls-remote', '--exit-code', '--tags', 'origin', 'refs/tags/skills--v0.1.0'],
-      ['tag', 'skills--v0.1.0', 'abc123'],
-      ['push', 'origin', 'refs/tags/skills--v0.1.0'],
+      ['ls-remote', '--exit-code', '--tags', 'origin', 'refs/tags/cedarloom-skills--v0.1.0'],
+      ['tag', 'cedarloom-skills--v0.1.0', 'abc123'],
+      ['push', 'origin', 'refs/tags/cedarloom-skills--v0.1.0'],
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
