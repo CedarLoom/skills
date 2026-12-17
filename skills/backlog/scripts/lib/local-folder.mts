@@ -112,7 +112,7 @@ export function excludeLocalFolder(
   );
   let added = false;
   try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${exclude} is no regular file`);
+    if (!fstatSync(fd).isFile()) throw new Refused(`${exclude} is no regular file`);
     const text = readFileSync(fd, 'utf8');
     added = !text.split(/\r?\n/).includes(`${base}/`);
     if (added) appendFileSync(fd, `${text && !text.endsWith('\n') ? '\n' : ''}${base}/\n`);

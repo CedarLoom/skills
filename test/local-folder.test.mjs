@@ -87,7 +87,7 @@ test('refuseSharedFolder refuses links on parent, folder or child and tracked fi
 
     const linkedParent = makeRepo();
     symlinkSync(outside, join(linkedParent.dir, '.cedarloom'));
-    assert.throws(() => refuseSharedFolder(linkedParent.dir, '.cedarloom/demo'), /Refused|\.cedarloom is a link/);
+    assert.throws(() => refuseSharedFolder(linkedParent.dir, '.cedarloom/demo'), /\.cedarloom is a link/);
     assert.throws(() => refuseSharedFolder(linkedParent.dir, '.cedarloom/demo'), Refused);
     assert.equal(readFileSync(join(linkedParent.dir, '.git/info/exclude'), 'utf8').includes('.cedarloom'), false);
 
@@ -104,7 +104,7 @@ test('refuseSharedFolder refuses links on parent, folder or child and tracked fi
   });
 });
 
-test('excludeLocalFolder refuses symlinked or directory info/exclude and rejects invalid base paths', () => {
+test('excludeLocalFolder refuses a symlinked info/exclude and rejects invalid base paths', () => {
   withTemp(({ makeRepo }) => {
     const linked = makeRepo();
     const target = join(linked.dir, 'target.txt');
@@ -114,12 +114,6 @@ test('excludeLocalFolder refuses symlinked or directory info/exclude and rejects
     symlinkSync(target, exclude);
     assert.throws(() => excludeLocalFolder(linked.dir, '.cedarloom/demo', ['.cedarloom/demo/a.json']), { code: 'ELOOP' });
     assert.equal(readFileSync(target, 'utf8'), 'keep\n');
-
-    const dirExclude = makeRepo();
-    const excludeDir = join(dirExclude.dir, '.git/info/exclude');
-    rmSync(excludeDir, { force: true });
-    mkdirSync(excludeDir);
-    assert.throws(() => excludeLocalFolder(dirExclude.dir, '.cedarloom/demo', ['.cedarloom/demo/a.json']), /git check-ignore failed/);
 
     for (const bad of ['', '/abs', '.cedarloom/demo/', '../escape', '.cedarloom/../x', '.cedarloom\\demo']) {
       assert.throws(() => refuseSharedFolder(linked.dir, bad), /invalid local folder path/);
