@@ -11,6 +11,6 @@
   "repository": "https://github.com/CedarLoom/skills",
   "license": "MIT",
   "dependencies": [
-    "cedarloom-docket"
+    "cedarloom-shape"
   ]
 }

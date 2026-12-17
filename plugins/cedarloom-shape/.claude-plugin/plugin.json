@@ -1,0 +1,13 @@
+{
+  "name": "cedarloom-shape",
+  "displayName": "CedarLoom Shape",
+  "version": "0.2.0",
+  "description": "Plans and refines one or more goals using composable checklist templates and renders settled decisions and open questions in one configurable bulk text.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/skills#readme",
+  "repository": "https://github.com/CedarLoom/skills",
+  "license": "MIT"
+}

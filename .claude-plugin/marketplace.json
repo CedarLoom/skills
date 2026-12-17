@@ -4,12 +4,12 @@
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"
   },
-  "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, docket, backlog, audit and maintain.",
+  "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.",
   "plugins": [
     {
       "name": "cedarloom-skills",
       "source": "./plugins/cedarloom-skills",
-      "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, docket, backlog, audit and maintain.",
+      "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.",
       "category": "development"
     },
     {
@@ -22,12 +22,6 @@
       "name": "cedarloom-backlog",
       "source": "./plugins/cedarloom-backlog",
       "description": "Evidence-based issue backlog cleanup across gh, glab, tea, fj, az, acli or pasted exports with a local ledger, panel, spec and ready checks.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-docket",
-      "source": "./plugins/cedarloom-docket",
-      "description": "Asks every open decision at once as one bulk text in a configurable template: a short summary, then numbered questions with context, options and a recommended answer.",
       "category": "development"
     },
     {
@@ -58,6 +52,12 @@
       "name": "cedarloom-scout",
       "source": "./plugins/cedarloom-scout",
       "description": "Reports upstream changes in a repository's tools and dependencies.",
+      "category": "development"
+    },
+    {
+      "name": "cedarloom-shape",
+      "source": "./plugins/cedarloom-shape",
+      "description": "Plans and refines one or more goals using composable checklist templates and renders settled decisions and open questions in one configurable bulk text.",
       "category": "development"
     },
     {
