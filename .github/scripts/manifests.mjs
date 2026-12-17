@@ -9,6 +9,7 @@ import { executable } from '../../lib/git.mts';
 import { isMain } from './main.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const PLUGIN_NAME = 'cl';
 const AGENT_PLUGINS_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
 const AGENT_PLUGIN_NAME = /^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/;
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -352,12 +353,15 @@ export function validateRepoManifests(root = ROOT, { runCli = true } = {}) {
   }
   if (rootPlugin) {
     errors.push(...validateAgentPluginManifest(rootPlugin, 'plugin.json'));
+    if (isRecord(rootPlugin) && rootPlugin.name !== PLUGIN_NAME) {
+      errors.push(`plugin.json: name must be "${PLUGIN_NAME}"`);
+    }
     if (expectedVersion && isRecord(rootPlugin) && rootPlugin.version !== expectedVersion) {
       errors.push(`plugin.json: version "${rootPlugin.version}" differs from .release-please-manifest.json "${expectedVersion}"`);
     }
   }
   if (isRecord(codexPlugin)) {
-    if (codexPlugin.name !== 'cedarloom-skills') errors.push('.codex-plugin/plugin.json: name must be "cedarloom-skills"');
+    if (codexPlugin.name !== PLUGIN_NAME) errors.push(`.codex-plugin/plugin.json: name must be "${PLUGIN_NAME}"`);
     if (expectedVersion && codexPlugin.version !== expectedVersion) {
       errors.push(`.codex-plugin/plugin.json: version "${codexPlugin.version}" differs from .release-please-manifest.json "${expectedVersion}"`);
     }
@@ -366,6 +370,18 @@ export function validateRepoManifests(root = ROOT, { runCli = true } = {}) {
   if (claudeMarket) errors.push(...validateClaudeMarketplace(claudeMarket, root, expectedVersion));
   if (codexMarket) errors.push(...validateCodexMarketplace(codexMarket, root));
   if (copilotMarket) errors.push(...validateCopilotMarketplace(copilotMarket, root, expectedVersion));
+  for (const [market, rel] of [
+    [claudeMarket, '.claude-plugin/marketplace.json'],
+    [codexMarket, '.agents/plugins/marketplace.json'],
+    [copilotMarket, '.github/plugin/marketplace.json'],
+  ]) {
+    if (isRecord(market) && Array.isArray(market.plugins)) {
+      const names = market.plugins.filter(isRecord).map((p) => p.name);
+      if (names.length !== 1 || names[0] !== PLUGIN_NAME) {
+        errors.push(`${rel}: plugins must list only "${PLUGIN_NAME}"`);
+      }
+    }
+  }
   errors.push(...validateSkillDirs(root));
   if (runCli) errors.push(...runHostCliValidators(root));
   return errors;

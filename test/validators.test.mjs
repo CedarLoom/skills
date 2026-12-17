@@ -11,7 +11,7 @@ import { tsconfigErrors } from '../.github/scripts/tsconfig-check.mjs';
 test('validateAgentPluginManifest enforces Agent Plugins 1.0 closed schema', () => {
   const valid = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-    name: 'cedarloom-skills',
+    name: 'cl',
     version: '0.1.0',
     description: 'Portable skills.',
     author: { name: 'CedarLoom', url: 'https://github.com/CedarLoom' },
@@ -32,7 +32,7 @@ test('validateCodexMarketplace enforces strict keys and existing local path', ()
       name: 'cedarloom-skills',
       interface: { displayName: 'CedarLoom Skills' },
       plugins: [{
-        name: 'cedarloom-skills',
+        name: 'cl',
         source: { source: 'local', path: '.' },
         policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
         category: 'Development',
@@ -44,7 +44,7 @@ test('validateCodexMarketplace enforces strict keys and existing local path', ()
       ...valid,
       extraTop: 1,
       plugins: [{
-        name: 'cedarloom-skills',
+        name: 'cl',
         description: 'not allowed in strict codex entry',
         source: { source: 'local', path: './plugins/missing' },
         policy: { installation: 'INVALID' },

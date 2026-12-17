@@ -18,7 +18,7 @@ Verify npm packaging (`dist/` build and `skills/`): `npm pack --dry-run`.
 
 ## Rules
 
-- **One plugin:** The repository root is the `cedarloom-skills` plugin for every host. Each skill is a real folder in `skills/<name>/`, never a symlink: Codex skips symlinks when it copies a plugin.
+- **One plugin:** The repository root is the `cl` plugin for every host. Each skill is a real folder in `skills/<name>/`, never a symlink: Codex skips symlinks when it copies a plugin.
 - **Strict TypeScript:** Every `.mts` source passes `tsc -p tsconfig.json` with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, and `noFallthroughCasesInSwitch`.
 - **Zero runtime dependencies:** `lib/` and skill scripts import only `node:*` built-ins and relative modules within `lib/` or the same skill folder, and hook scripts within `hooks/`, `skills/` or `lib/`; each skill's `scripts/lib/` holds byte-identical copies of the `lib/` helpers it needs. Never copy external package code.
 - **Standalone first:** Every skill and script works without `cedarloom` on `PATH`. CedarLoom-specific instructions live in `references/cedarloom.md`, loaded only when detected.

@@ -7,7 +7,7 @@
   "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.",
   "plugins": [
     {
-      "name": "cedarloom-skills",
+      "name": "cl",
       "source": "./",
       "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.",
       "category": "development"
