@@ -82,20 +82,16 @@ jobs:
           gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
             gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
       - if: ${{ steps.pr.outputs.number != '' }}
-        name: Push per-plugin version tags
+        name: Push the plugin version tag
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
-          shopt -s nullglob
-          for manifest in plugins/*/.claude-plugin/plugin.json; do
-            name=$(jq -er '.name' "$manifest")
-            tag="${name}--v${VERSION}"
-            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-              continue
-            fi
+          name=$(jq -er '.name' .claude-plugin/plugin.json)
+          tag="${name}--v${VERSION}"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
             git tag "$tag" "$SHA"
             git push origin "refs/tags/$tag"
-          done
+          fi
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Move stable to the release tag
         env:

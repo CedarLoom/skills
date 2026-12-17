@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { validateAgentPluginManifest } from '../.github/scripts/manifests.mjs';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
 import { packageRoot, referencePath, skillPath } from '../lib/index.mts';
 import {
@@ -14,10 +13,10 @@ import {
   detectMode,
   parseTicketRef,
   readyCheck,
-} from '../plugins/cedarloom-refine/skills/refine/scripts/refine.mts';
+} from '../skills/refine/scripts/refine.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SKILL_DIR = join(ROOT, 'plugins/cedarloom-refine/skills/refine');
+const SKILL_DIR = join(ROOT, 'skills/refine');
 const REFINE_SCRIPT = join(SKILL_DIR, 'scripts/refine.mts');
 
 const VALID_SPEC = [
@@ -358,7 +357,7 @@ test('detectMode activates cedarloom mode with a mock cedarloom binary and falls
   });
 });
 
-test('cedarloom-refine plugin manifests, SKILL.md and references pass validation', () => {
+test('refine SKILL.md and references pass validation', () => {
   const dir = skillPath('refine');
   const lint = lintSkill(dir);
   assert.deepEqual(lint.errors, []);
@@ -385,15 +384,4 @@ test('cedarloom-refine plugin manifests, SKILL.md and references pass validation
   for (const cli of ['gh', 'glab', 'tea', 'fj', 'az', 'acli']) {
     assert.ok(trackersRef.includes(`\`${cli}\``), `trackers.md must document ${cli}`);
   }
-
-  const rp = JSON.parse(readFileSync(join(packageRoot, '.release-please-manifest.json'), 'utf8'));
-  const expectedVersion = rp['.'];
-  const portable = JSON.parse(readFileSync(join(packageRoot, 'plugins/cedarloom-refine/plugin.json'), 'utf8'));
-  assert.deepEqual(validateAgentPluginManifest(portable, 'plugins/cedarloom-refine/plugin.json'), []);
-  assert.equal(portable.name, 'cedarloom-refine');
-  assert.equal(portable.version, expectedVersion);
-
-  const claude = JSON.parse(readFileSync(join(packageRoot, 'plugins/cedarloom-refine/.claude-plugin/plugin.json'), 'utf8'));
-  assert.equal(claude.name, 'cedarloom-refine');
-  assert.equal(claude.version, expectedVersion);
 });

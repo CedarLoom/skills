@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GIT, NO_FSMONITOR, gitEnv, gitOptions } from '../lib/git.mts';
-import { BadInput, Refused, readBase, writeBase } from '../plugins/cedarloom-maintain/skills/maintain/scripts/knowledge.mts';
+import { BadInput, Refused, readBase, writeBase } from '../skills/maintain/scripts/knowledge.mts';
 
-const SKILL_DIR = fileURLToPath(new URL('../plugins/cedarloom-maintain/skills/maintain', import.meta.url));
+const SKILL_DIR = fileURLToPath(new URL('../skills/maintain', import.meta.url));
 const SCRIPT = join(SKILL_DIR, 'scripts/knowledge.mts');
 const A_SHA = '037ecd1db38c230c248787e60fd7bfc0cb0101b187b59535b6e7483be762d350';
 const NOW = new Date('2026-03-31T12:00:00Z');

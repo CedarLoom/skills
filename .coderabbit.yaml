@@ -19,7 +19,7 @@ reviews:
     - "!**/CHANGELOG.md"
     - "!.release-please-manifest.json"
   path_instructions:
-    - path: "plugins/**/skills/**/SKILL.md"
+    - path: "skills/**/SKILL.md"
       instructions: "Check that every referenced file exists and that rules state what holds."
   tools:
     actionlint: { enabled: true }

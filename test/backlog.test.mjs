@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { validateAgentPluginManifest } from '../.github/scripts/manifests.mjs';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
 import { GIT, NO_FSMONITOR, gitOptions } from '../lib/git.mts';
 import { packageRoot, referencePath, skillPath } from '../lib/index.mts';
@@ -20,10 +19,10 @@ import {
   readyCheck,
   specCheck,
   trustedOnly,
-} from '../plugins/cedarloom-backlog/skills/backlog/scripts/backlog.mts';
+} from '../skills/backlog/scripts/backlog.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SKILL_DIR = join(ROOT, 'plugins/cedarloom-backlog/skills/backlog');
+const SKILL_DIR = join(ROOT, 'skills/backlog');
 const SCRIPT = join(SKILL_DIR, 'scripts/backlog.mts');
 
 const now = () => new Date('2026-12-01T10:00:00Z');
@@ -786,9 +785,7 @@ test('isolated sparse-subdir copy runs standalone without cedarloom on PATH and 
     assert.equal(JSON.parse(modeRes.stdout).mode, 'standalone');
   });
 
-  // Plugin manifests, skill lint, and package path resolution.
-  const manifest = JSON.parse(readFileSync(join(ROOT, 'plugins/cedarloom-backlog/plugin.json'), 'utf8'));
-  assert.deepEqual(validateAgentPluginManifest(manifest, 'plugins/cedarloom-backlog/plugin.json'), []);
+  // Skill lint and package path resolution.
   const lint = lintSkill(SKILL_DIR);
   assert.deepEqual(lint.errors, []);
   assert.deepEqual(lint.warnings, []);

@@ -28,5 +28,5 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": false
   },
-  "include": ["lib/**/*.mts", "plugins/*/**/*.mts"]
+  "include": ["lib/**/*.mts", "skills/**/*.mts", "hooks/**/*.mts"]
 }

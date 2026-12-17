@@ -15,14 +15,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { validateAgentPluginManifest } from '../.github/scripts/manifests.mjs';
 import { GIT, gitOptions, NO_FSMONITOR } from '../lib/git.mts';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const PLUGIN_DIR = join(ROOT, 'plugins/cedarloom-kaizen');
-const SKILL_DIR = join(PLUGIN_DIR, 'skills/kaizen');
+const SKILL_DIR = join(ROOT, 'skills/kaizen');
 const MISHAP = join(SKILL_DIR, 'scripts/mishap.mts');
-const HOOK = join(PLUGIN_DIR, 'hooks/mishap-hook.mts');
+const HOOK = join(ROOT, 'hooks/mishap-hook.mts');
 
 function standaloneEnv(root, extra = {}) {
   const emptyBin = join(root, 'empty-bin');
@@ -48,34 +46,31 @@ function writeMockCedarLoom(dir, body) {
   return binDir;
 }
 
-test('kaizen plugin keeps synced lib copies, valid Agent Plugins manifest and slim host hook configs', () => {
+test('kaizen keeps synced lib copies and the plugin carries its slim host hook configs', () => {
   for (const name of ['git.mts', 'help.mts', 'detect.mts']) {
     const canonical = readFileSync(join(ROOT, 'lib', name), 'utf8');
     const synced = readFileSync(join(SKILL_DIR, 'scripts/lib', name), 'utf8');
     assert.equal(synced, canonical, `scripts/lib/${name} must match lib/${name} byte-for-byte`);
   }
 
-  const agentManifest = JSON.parse(readFileSync(join(PLUGIN_DIR, 'plugin.json'), 'utf8'));
-  assert.deepEqual(validateAgentPluginManifest(agentManifest, 'plugins/cedarloom-kaizen/plugin.json'), []);
-
-  const claudeHooks = JSON.parse(readFileSync(join(PLUGIN_DIR, 'hooks/claude-code.json'), 'utf8'));
+  const claudeHooks = JSON.parse(readFileSync(join(ROOT, 'hooks/claude-code.json'), 'utf8'));
   assert.equal(claudeHooks.hooks.SessionStart.length, 1);
   assert.deepEqual(claudeHooks.hooks.SessionStart[0].hooks, [
     { type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/mishap-hook.mts'] },
   ]);
 
-  const codexManifest = JSON.parse(readFileSync(join(PLUGIN_DIR, '.codex-plugin/plugin.json'), 'utf8'));
-  assert.equal(codexManifest.name, 'cedarloom-kaizen');
+  const codexManifest = JSON.parse(readFileSync(join(ROOT, '.codex-plugin/plugin.json'), 'utf8'));
+  assert.equal(codexManifest.name, 'cedarloom-skills');
   assert.equal(codexManifest.skills, './skills/');
   assert.equal(codexManifest.hooks, './hooks/codex.json');
 
-  const codexHooks = JSON.parse(readFileSync(join(PLUGIN_DIR, 'hooks/codex.json'), 'utf8'));
+  const codexHooks = JSON.parse(readFileSync(join(ROOT, 'hooks/codex.json'), 'utf8'));
   assert.equal(codexHooks.hooks.SessionStart.length, 1);
   assert.match(codexHooks.hooks.SessionStart[0].hooks[0].command, /mishap-hook\.mts.*--agent codex/);
 
-  const agyHooks = JSON.parse(readFileSync(join(PLUGIN_DIR, 'hooks.json'), 'utf8'));
-  assert.equal(agyHooks['cedarloom-kaizen'].SessionStart.length, 1);
-  assert.match(agyHooks['cedarloom-kaizen'].SessionStart[0].command, /mishap-hook\.mts --agent antigravity/);
+  const agyHooks = JSON.parse(readFileSync(join(ROOT, 'hooks.json'), 'utf8'));
+  assert.equal(agyHooks['cedarloom-skills'].SessionStart.length, 1);
+  assert.match(agyHooks['cedarloom-skills'].SessionStart[0].command, /mishap-hook\.mts --agent antigravity/);
 
   const skillText = readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8');
   assert.match(skillText, /references\/cedarloom\.md/);

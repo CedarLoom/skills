@@ -6,10 +6,10 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GIT, NO_FSMONITOR, gitEnv, gitOptions } from '../lib/git.mts';
-import { BadInput, Refused, parseSources, prepare, run } from '../plugins/cedarloom-scout/skills/scout/scripts/scout.mts';
+import { BadInput, Refused, parseSources, prepare, run } from '../skills/scout/scripts/scout.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SKILL_DIR = join(ROOT, 'plugins/cedarloom-scout/skills/scout');
+const SKILL_DIR = join(ROOT, 'skills/scout');
 const SCOUT_SCRIPT = join(SKILL_DIR, 'scripts/scout.mts');
 
 function gitIn(dir, ...args) {
@@ -270,7 +270,7 @@ test('reading a tracked file of 1 MiB built to make its patterns backtrack ends'
     ['src/a.mjs', 'a'.repeat(MiB)],
     ['src/b.mjs', `a(${' '.repeat(MiB)}`],
   ];
-  const script = `import { items } from ${JSON.stringify(new URL('../plugins/cedarloom-scout/skills/scout/scripts/scout.mts', import.meta.url).href)};
+  const script = `import { items } from ${JSON.stringify(new URL('../skills/scout/scripts/scout.mts', import.meta.url).href)};
 for (const [path, text] of ${JSON.stringify(files)}) items(path, text);`;
   // A hang guard, not a measurement: each file takes milliseconds, a backtracking pattern hours.
   const r = spawnSync(process.execPath, ['--input-type=module'], { input: script, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true, encoding: 'utf8' });

@@ -1,9 +1,9 @@
-// Validates Agent Plugins 1.0 plugin.json, Claude Code / Codex / Copilot CLI marketplaces,
-// per-plugin manifests, version parity, skills/ symlinks, and optional live host CLI checks.
+// Validates Agent Plugins 1.0 plugin.json, Claude Code / Codex / Copilot CLI marketplaces, the root plugin's
+// per-host manifests, version parity, real skills/ folders, and optional live host CLI checks.
 // Usage: node .github/scripts/manifests.mjs
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executable } from '../../lib/git.mts';
 import { isMain } from './main.mjs';
@@ -233,7 +233,7 @@ export function validateClaudeMarketplace(data, root, expectedVersion, rel = '.c
       errors.push(`${label}: source directory "${entry.source}" does not exist`);
       continue;
     }
-    const manifestRel = `${entry.source.replace(/^\.\//, '')}/.claude-plugin/plugin.json`;
+    const manifestRel = posix.join(entry.source, '.claude-plugin/plugin.json');
     const manifest = readJsonFile(join(dir, '.claude-plugin/plugin.json'), manifestRel, errors);
     if (!manifest || !isRecord(manifest)) continue;
     if (manifest.name !== entry.name) errors.push(`${manifestRel}: name "${manifest.name}" differs from marketplace entry "${entry.name}"`);
@@ -264,7 +264,8 @@ export function validateClaudeMarketplace(data, root, expectedVersion, rel = '.c
   return errors;
 }
 
-export function validateSkillSymlinks(root) {
+// Every skill is a real folder: Codex skips symlinks when it copies a plugin into its cache.
+export function validateSkillDirs(root) {
   const errors = [];
   const skillsDir = join(root, 'skills');
   let entries;
@@ -276,19 +277,12 @@ export function validateSkillSymlinks(root) {
   }
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue;
-    const full = join(skillsDir, entry.name);
-    if (!entry.isSymbolicLink()) {
-      errors.push(`skills/${entry.name}: must be a relative symlink to ../plugins/cedarloom-${entry.name}/skills/${entry.name}`);
+    if (!entry.isDirectory()) {
+      errors.push(`skills/${entry.name}: must be a real directory, not a symlink or file`);
       continue;
     }
-    const target = readlinkSync(full);
-    const expected = `../plugins/cedarloom-${entry.name}/skills/${entry.name}`;
-    if (target !== expected) {
-      errors.push(`skills/${entry.name}: symlink target "${target}" must be "${expected}"`);
-      continue;
-    }
-    if (!statSync(join(full, 'SKILL.md'), { throwIfNoEntry: false })?.isFile()) {
-      errors.push(`skills/${entry.name}: symlink target lacks SKILL.md`);
+    if (!statSync(join(skillsDir, entry.name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile()) {
+      errors.push(`skills/${entry.name}: lacks SKILL.md`);
     }
   }
   return errors;
@@ -298,21 +292,22 @@ function runHostCliValidators(root) {
   const errors = [];
   const claudeBin = executable('claude');
   if (claudeBin) {
-    const pluginsDir = join(root, 'plugins');
-    let dirs = [];
-    try {
-      dirs = readdirSync(pluginsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
-    } catch (e) {
-      if (!e || e.code !== 'ENOENT') throw e;
+    // Strict, but for the root CLAUDE.md: the contributor file sits beside the root plugin by design.
+    const r = spawnSync(claudeBin, ['plugin', 'validate', '.', '--json'], { cwd: root, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+    let report = null;
+    try { report = JSON.parse(r.stdout); } catch { /* handled below */ }
+    if (!isRecord(report) || !Array.isArray(report.contents)) {
+      errors.push(`claude plugin validate . failed:\n${(r.stdout + r.stderr).trim()}`);
+    } else {
+      for (const part of [report.manifest, ...report.contents].filter(isRecord)) {
+        const file = typeof part.file === 'string' ? part.file.replace(`${root}${sep}`, '') : '?';
+        for (const e of part.errors ?? []) errors.push(`claude plugin validate .: error in ${file}: ${e.message}`);
+        for (const w of part.warnings ?? []) {
+          if (file === 'CLAUDE.md' && w.path === 'root') continue;
+          errors.push(`claude plugin validate .: warning in ${file}: ${w.message}`);
+        }
+      }
     }
-    for (const name of dirs) {
-      const pluginPath = join(pluginsDir, name);
-      if (!lstatSync(join(pluginPath, '.claude-plugin/plugin.json'), { throwIfNoEntry: false })) continue;
-      const r = spawnSync(claudeBin, ['plugin', 'validate', pluginPath, '--strict'], { cwd: root, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
-      if (r.status !== 0) errors.push(`claude plugin validate plugins/${name} --strict failed:\n${(r.stdout + r.stderr).trim()}`);
-    }
-    const mr = spawnSync(claudeBin, ['plugin', 'validate', '.'], { cwd: root, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
-    if (mr.status !== 0) errors.push(`claude plugin validate . failed:\n${(mr.stdout + mr.stderr).trim()}`);
   }
 
   const agyBin = executable('agy');
@@ -343,6 +338,7 @@ export function validateRepoManifests(root = ROOT, { runCli = true } = {}) {
   const claudeMarket = readJsonFile(join(root, '.claude-plugin/marketplace.json'), '.claude-plugin/marketplace.json', errors);
   const codexMarket = readJsonFile(join(root, '.agents/plugins/marketplace.json'), '.agents/plugins/marketplace.json', errors);
   const copilotMarket = readJsonFile(join(root, '.github/plugin/marketplace.json'), '.github/plugin/marketplace.json', errors);
+  const codexPlugin = readJsonFile(join(root, '.codex-plugin/plugin.json'), '.codex-plugin/plugin.json', errors);
 
   const expectedVersion = isRecord(rpManifest) && typeof rpManifest['.'] === 'string' ? rpManifest['.'] : null;
   if (!expectedVersion || !SEMVER.test(expectedVersion)) {
@@ -360,30 +356,17 @@ export function validateRepoManifests(root = ROOT, { runCli = true } = {}) {
       errors.push(`plugin.json: version "${rootPlugin.version}" differs from .release-please-manifest.json "${expectedVersion}"`);
     }
   }
-  let pluginEntries = [];
-  try {
-    pluginEntries = readdirSync(join(root, 'plugins'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
-  } catch (e) {
-    if (!e || e.code !== 'ENOENT') throw e;
-  }
-  for (const name of pluginEntries) {
-    const rel = `plugins/${name}/plugin.json`;
-    const full = join(root, rel);
-    if (!statSync(full, { throwIfNoEntry: false })?.isFile()) continue;
-    const manifest = readJsonFile(full, rel, errors);
-    if (!manifest) continue;
-    errors.push(...validateAgentPluginManifest(manifest, rel));
-    if (isRecord(manifest) && manifest.name !== name) {
-      errors.push(`${rel}: name "${manifest.name}" differs from plugin folder "${name}"`);
+  if (isRecord(codexPlugin)) {
+    if (codexPlugin.name !== 'cedarloom-skills') errors.push('.codex-plugin/plugin.json: name must be "cedarloom-skills"');
+    if (expectedVersion && codexPlugin.version !== expectedVersion) {
+      errors.push(`.codex-plugin/plugin.json: version "${codexPlugin.version}" differs from .release-please-manifest.json "${expectedVersion}"`);
     }
-    if (expectedVersion && isRecord(manifest) && manifest.version !== expectedVersion) {
-      errors.push(`${rel}: version "${manifest.version}" differs from .release-please-manifest.json "${expectedVersion}"`);
-    }
+    if (codexPlugin.skills !== './skills/') errors.push('.codex-plugin/plugin.json: skills must be "./skills/"');
   }
   if (claudeMarket) errors.push(...validateClaudeMarketplace(claudeMarket, root, expectedVersion));
   if (codexMarket) errors.push(...validateCodexMarketplace(codexMarket, root));
   if (copilotMarket) errors.push(...validateCopilotMarketplace(copilotMarket, root, expectedVersion));
-  errors.push(...validateSkillSymlinks(root));
+  errors.push(...validateSkillDirs(root));
   if (runCli) errors.push(...runHostCliValidators(root));
   return errors;
 }

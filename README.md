@@ -8,18 +8,33 @@ Every skill runs standalone with Node.js built-ins and zero external runtime dep
 
 ## Install
 
-- **Claude Code:** `/plugin install cedarloom-skills --marketplace CedarLoom/skills`
+One plugin, `cedarloom-skills`, carries every skill and the kaizen mishap hook.
+
+- **Claude Code:** `claude plugin marketplace add CedarLoom/skills#stable && claude plugin install cedarloom-skills@cedarloom-skills`
 - **Codex:** `codex plugin marketplace add CedarLoom/skills@stable && codex plugin add cedarloom-skills@cedarloom-skills`
 - **Antigravity:** `agy plugin install https://github.com/CedarLoom/skills/tree/stable`
-- **OpenCode / Node.js:** `npm install @cedarloom/skills`
+- **GitHub Copilot CLI:** `copilot plugin marketplace add CedarLoom/skills && copilot plugin install cedarloom-skills@cedarloom-skills`
+- **OpenCode / Node.js:** `npm install @cedarloom/skills`, then add its `skills` folder to `skills` in `opencode.json` ([OpenCode skills](https://opencode.ai/docs/skills)); with CedarLoom, the `cedarloom` plugin registers them.
+
+## Use
+
+Claude Code and Codex list a plugin's skills under the plugin's name. Claude Code also takes the short name wherever no other skill has it; Codex takes only the listed form.
+
+| Host | Type | Listed as |
+| --- | --- | --- |
+| Claude Code | `/refine` or `/cedarloom-skills:refine` | `/cedarloom-skills:refine` |
+| Codex | `$cedarloom-skills:refine` | `$cedarloom-skills:refine` |
+| Antigravity | `/refine` | `/refine` |
 
 ## Packaging
 
-- **Root package (`@cedarloom/skills`):** Ships compiled ESM helpers (`dist/`), dereferenced `skills/`, and the portable Agent Plugins 1.0 manifest (`plugin.json`).
-- **Claude Code:** `.claude-plugin/marketplace.json` provides the `cedarloom-skills` dependency-only bundle (`plugins/cedarloom-skills/`) and individual per-skill plugins (`plugins/cedarloom-<skill>/`).
-- **Codex:** `.agents/plugins/marketplace.json` catalogs the bundle and individual per-skill plugins.
-- **GitHub Copilot CLI:** `.github/plugin/marketplace.json` catalogs the bundle and individual per-skill plugins.
-- **Antigravity:** Installs from the root `plugin.json` or any individual plugin subfolder.
+The repository root is the plugin: each skill is a real folder in `skills/<name>/` (the [Agent Skills](https://agentskills.io/specification) layout), since Codex skips symlinks when it copies a plugin.
+
+- **Root package (`@cedarloom/skills`):** Ships compiled ESM helpers (`dist/`), `skills/`, and the portable Agent Plugins 1.0 manifest (`plugin.json`).
+- **Claude Code:** `.claude-plugin/marketplace.json` lists the root plugin (`.claude-plugin/plugin.json`, hooks in `hooks/claude-code.json`).
+- **Codex:** `.agents/plugins/marketplace.json` lists the root plugin (`.codex-plugin/plugin.json`, hooks in `hooks/codex.json`).
+- **GitHub Copilot CLI:** `.github/plugin/marketplace.json` lists the root plugin.
+- **Antigravity:** Installs the root `plugin.json`, with hooks in `hooks.json`.
 - **OpenCode:** Consumes `@cedarloom/skills` via npm package exports.
 
 ## Shared helpers

@@ -1,8 +1,8 @@
 {
-  "name": "cedarloom-kaizen",
-  "displayName": "CedarLoom Kaizen",
+  "name": "cedarloom-skills",
+  "displayName": "CedarLoom Skills",
   "version": "0.2.0",
-  "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
+  "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.",
   "author": {
     "name": "CedarLoom",
     "url": "https://github.com/CedarLoom"

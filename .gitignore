@@ -2,7 +2,5 @@
 node_modules/
 # Compiled .mjs output built during prepack
 dist/
-# Temporary symlink backup manifest written during prepack and removed by postpack
-.pack-symlinks.json
 # Local pack tarballs
 *.tgz

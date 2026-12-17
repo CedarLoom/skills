@@ -1,4 +1,4 @@
-// Structural checks for skills under plugins/*/skills/*/: Agent Skills spec layout,
+// Structural checks for skills under skills/*/: Agent Skills spec layout,
 // front matter keys and values, description rules, openai.yaml metadata, one-level-deep
 // references, dead relative links, script --help support, word budgets, and name collisions.
 // Usage: node .github/scripts/skill-lint.mjs
@@ -366,29 +366,15 @@ export function skillNameErrors(dirs) {
 }
 
 export function ownSkills(root = ROOT) {
-  let plugins;
+  const skillsDir = join(root, 'skills');
+  let entries;
   try {
-    plugins = readdirSync(join(root, 'plugins'), { withFileTypes: true });
+    entries = readdirSync(skillsDir, { withFileTypes: true });
   } catch (e) {
     if (e && e.code === 'ENOENT') return [];
     throw e;
   }
-  const dirs = [];
-  for (const plugin of plugins) {
-    if (!plugin.isDirectory()) continue;
-    const skillsDir = join(root, 'plugins', plugin.name, 'skills');
-    let entries;
-    try {
-      entries = readdirSync(skillsDir, { withFileTypes: true });
-    } catch (e) {
-      if (e && e.code === 'ENOENT') continue;
-      throw e;
-    }
-    for (const entry of entries) {
-      if (entry.isDirectory()) dirs.push(join(skillsDir, entry.name));
-    }
-  }
-  return dirs.sort();
+  return entries.filter((entry) => entry.isDirectory()).map((entry) => join(skillsDir, entry.name)).sort();
 }
 
 if (isMain(import.meta.url)) {

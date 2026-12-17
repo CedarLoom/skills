@@ -1,12 +1,9 @@
-// npm prepack / postpack script for @cedarloom/skills:
-// - prepack: compiles lib/*.mts to dist/*.mjs + *.d.mts and dereferences skills/ symlinks into real directories.
-// - postpack: restores the original relative symlinks under skills/ and removes the temporary backup manifest.
+// npm prepack script for @cedarloom/skills: compiles lib/*.mts to dist/*.mjs + *.d.mts.
 import { spawnSync } from 'node:child_process';
-import { cpSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { realpathSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const BACKUP_FILE = '.pack-symlinks.json';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 function isMain(url) {
@@ -16,70 +13,6 @@ function isMain(url) {
   } catch {
     return false;
   }
-}
-
-export function dereferenceSkills(root = ROOT) {
-  const skillsDir = join(root, 'skills');
-  const backupPath = join(root, BACKUP_FILE);
-  let entries;
-  try {
-    entries = readdirSync(skillsDir, { withFileTypes: true });
-  } catch (e) {
-    if (e && e.code === 'ENOENT') return {};
-    throw e;
-  }
-
-  const rootReal = realpathSync(root);
-  const symlinks = entries.filter((entry) => entry.isSymbolicLink());
-  if (!symlinks.length) return {};
-
-  const record = {};
-  const replaced = [];
-  try {
-    for (const entry of symlinks) {
-      const entryPath = join(skillsDir, entry.name);
-      const linkTarget = readlinkSync(entryPath);
-      const resolvedTarget = realpathSync(entryPath);
-      if (resolvedTarget !== rootReal && !resolvedTarget.startsWith(rootReal + sep)) {
-        throw new Error(`skills/${entry.name} points outside repository root: ${linkTarget}`);
-      }
-      record[entry.name] = linkTarget;
-      writeFileSync(backupPath, `${JSON.stringify(record, null, 2)}\n`);
-      replaced.push([entry.name, linkTarget]);
-      unlinkSync(entryPath);
-      cpSync(resolvedTarget, entryPath, { recursive: true, dereference: true });
-    }
-  } catch (error) {
-    for (const [name, target] of replaced.reverse()) {
-      const entryPath = join(skillsDir, name);
-      rmSync(entryPath, { recursive: true, force: true });
-      symlinkSync(target, entryPath);
-    }
-    rmSync(backupPath, { force: true });
-    throw error;
-  }
-  return record;
-}
-
-export function restoreSkills(root = ROOT) {
-  const skillsDir = join(root, 'skills');
-  const backupPath = join(root, BACKUP_FILE);
-  let raw;
-  try {
-    raw = readFileSync(backupPath, 'utf8');
-  } catch (e) {
-    if (e && e.code === 'ENOENT') return {};
-    throw e;
-  }
-
-  const record = JSON.parse(raw);
-  for (const [name, target] of Object.entries(record)) {
-    const entryPath = join(skillsDir, name);
-    rmSync(entryPath, { recursive: true, force: true });
-    symlinkSync(target, entryPath);
-  }
-  rmSync(backupPath, { force: true });
-  return record;
 }
 
 export function buildDist(root = ROOT) {
@@ -96,14 +29,9 @@ export function buildDist(root = ROOT) {
 }
 
 if (isMain(import.meta.url)) {
-  const mode = process.argv[2];
-  if (mode === 'prepack') {
-    buildDist(ROOT);
-    dereferenceSkills(ROOT);
-  } else if (mode === 'postpack') {
-    restoreSkills(ROOT);
-  } else {
-    console.error('Usage: node .github/scripts/pack.mjs <prepack|postpack>');
+  if (process.argv[2] !== 'prepack') {
+    console.error('Usage: node .github/scripts/pack.mjs prepack');
     process.exit(2);
   }
+  buildDist(ROOT);
 }
