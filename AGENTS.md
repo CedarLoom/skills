@@ -2,7 +2,9 @@
 
 ## Commands
 
-Run the full repository check before pushing: `node .github/scripts/check.mjs`.
+Install the TypeScript compiler the check needs once: `npm ci --ignore-scripts`.
+
+Run the repository check before pushing: `node .github/scripts/check.mjs`. CI also runs `claude plugin validate .`, the plugin validation and install tests (`.github/scripts/plugin-validate.test.mjs`, `.github/scripts/plugin-install.test.mjs`), which need `claude` and skip without it, and the pack smoke test.
 
 Run only the skill and library import boundary check: `node .github/scripts/check.mjs --imports`.
 

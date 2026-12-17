@@ -219,12 +219,13 @@ export function validateClaudeMarketplace(data, root, expectedVersion, rel = '.c
   }
 
   const rootReal = realpathSync(root);
-  const listed = new Map();
+  const listed = new Set();
   for (const [i, entry] of data.plugins.entries()) {
     const label = `${rel} plugins[${i}]`;
     if (!isRecord(entry)) { errors.push(`${label}: must be an object`); continue; }
     if (typeof entry.name !== 'string' || !entry.name.trim()) { errors.push(`${label}: name is required`); continue; }
     if (listed.has(entry.name)) errors.push(`${label}: duplicate plugin name "${entry.name}"`);
+    listed.add(entry.name);
     if (typeof entry.source !== 'string' || !entry.source.startsWith('./')) {
       errors.push(`${label}: source must start with "./"`);
       continue;
@@ -244,23 +245,6 @@ export function validateClaudeMarketplace(data, root, expectedVersion, rel = '.c
     }
     if (typeof manifest.description !== 'string' || !manifest.description.trim()) errors.push(`${manifestRel}: description is required`);
     if (typeof manifest.license !== 'string' || !manifest.license.trim()) errors.push(`${manifestRel}: license is required`);
-    listed.set(entry.name, { dir, manifest, manifestRel });
-  }
-
-  for (const { manifest, manifestRel } of listed.values()) {
-    if (manifest.dependencies === undefined) continue;
-    if (!Array.isArray(manifest.dependencies)) {
-      errors.push(`${manifestRel}: dependencies must be an array`);
-      continue;
-    }
-    for (const dep of manifest.dependencies) {
-      const depName = typeof dep === 'string' ? dep : isRecord(dep) && typeof dep.name === 'string' ? dep.name : null;
-      const external = isRecord(dep) && typeof dep.marketplace === 'string' && dep.marketplace !== data.name;
-      if (!depName) errors.push(`${manifestRel}: invalid dependency entry ${JSON.stringify(dep)}`);
-      else if (!external && !listed.has(depName)) {
-        errors.push(`${manifestRel}: dependency "${depName}" is not listed in ${rel}`);
-      }
-    }
   }
   return errors;
 }

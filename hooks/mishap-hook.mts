@@ -23,8 +23,8 @@ export function mishapsDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
   let raw: string;
   try {
     raw = readFileSync(configPath, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+  } catch {
+    // No readable user config: the mishap log stays on.
     return false;
   }
   try {
