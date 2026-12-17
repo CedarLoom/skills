@@ -87,16 +87,22 @@ function readProof(root: string, p: string) {
 }
 
 // The tree object at HEAD of each folder in dirs that HEAD holds, by path; --literal-pathspecs keeps a stored path from acting as pathspec magic, and -t keeps a folder git descends into for a path inside it.
+// One ls-tree per batch of about 32 KB of paths, which stays under every system's argument limit (Windows: 32K characters).
+const TREE_BATCH = 32_000;
 function headTrees(root: string, dirs: string[]): Map<string, string> {
-  if (!dirs.length) return new Map<string, string>();
-  const out = git(root, '--literal-pathspecs', 'ls-tree', '-d', '-t', '-z', 'HEAD', '--', ...dirs);
-  // Each record: <mode> tree <object>, a tab, the path.
   const map = new Map<string, string>();
-  for (const line of out.split('\0')) {
-    if (!line) continue;
-    const tab = line.indexOf('\t');
-    const obj = tab >= 0 ? line.slice(0, tab).split(' ')[2] : undefined;
-    if (tab >= 0 && obj) map.set(line.slice(tab + 1), obj);
+  for (let start = 0; start < dirs.length;) {
+    let end = start;
+    for (let size = 0; end < dirs.length && (end === start || size + dirs[end]!.length + 1 <= TREE_BATCH); end++) size += dirs[end]!.length + 1;
+    const out = git(root, '--literal-pathspecs', 'ls-tree', '-d', '-t', '-z', 'HEAD', '--', ...dirs.slice(start, end));
+    // Each record: <mode> tree <object>, a tab, the path.
+    for (const line of out.split('\0')) {
+      if (!line) continue;
+      const tab = line.indexOf('\t');
+      const obj = tab >= 0 ? line.slice(0, tab).split(' ')[2] : undefined;
+      if (tab >= 0 && obj) map.set(line.slice(tab + 1), obj);
+    }
+    start = end;
   }
   return map;
 }
