@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "cedarloom-backlog",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Evidence-based issue backlog cleanup across gh, glab, tea, fj, az, acli or pasted exports with a local ledger, panel, spec and ready checks.",
   "author": {
     "name": "CedarLoom",

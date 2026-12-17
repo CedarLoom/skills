@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "cedarloom-audit",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Audits instructions, docs, code or doc drift with file and line evidence, token budgets and instruction linting.",
   "author": {
     "name": "CedarLoom",

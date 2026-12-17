@@ -1,6 +1,6 @@
 {
   "name": "cedarloom-kaizen",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
   "author": {
     "name": "CedarLoom",
