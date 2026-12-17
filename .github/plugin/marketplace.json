@@ -11,7 +11,7 @@
     {
       "name": "skills",
       "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "source": "."
     }
   ]

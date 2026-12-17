@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/CedarLoom/skills/compare/v0.3.0...v0.4.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename the root plugin from cl to skills ([#34](https://github.com/CedarLoom/skills/issues/34))
+
+### Features
+
+* rename the root plugin from cl to skills ([#34](https://github.com/CedarLoom/skills/issues/34)) ([dbc146d](https://github.com/CedarLoom/skills/commit/dbc146d4cae36ef381cf95ee18dd55bae12bb78e))
+
 ## [0.3.0](https://github.com/CedarLoom/skills/compare/v0.2.0...v0.3.0) (2026-12-17)
 
 
