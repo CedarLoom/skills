@@ -1,7 +1,7 @@
 {
   "name": "cedarloom-spec",
   "displayName": "CedarLoom Spec",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Settle a task's goal, scope, risk class, steps and acceptance table before building.",
   "author": {
     "name": "CedarLoom",
@@ -10,5 +10,7 @@
   "homepage": "https://github.com/CedarLoom/skills#readme",
   "repository": "https://github.com/CedarLoom/skills",
   "license": "MIT",
-  "dependencies": ["cedarloom-docket"]
+  "dependencies": [
+    "cedarloom-docket"
+  ]
 }

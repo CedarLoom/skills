@@ -1,7 +1,7 @@
 {
   "name": "cedarloom-skills",
   "displayName": "CedarLoom Skills",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, docket, backlog, audit and maintain.",
   "author": {
     "name": "CedarLoom",

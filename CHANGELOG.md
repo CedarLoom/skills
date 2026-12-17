@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/CedarLoom/skills/compare/v0.1.1...v0.2.0) (2026-12-17)
+
+
+### Features
+
+* **docket:** ask open decisions in one bulk text from a template ([#26](https://github.com/CedarLoom/skills/issues/26)) ([de89068](https://github.com/CedarLoom/skills/commit/de890682daec37b76b0a2e4ec4f42381702ff6a2))
+
 ## [0.1.1](https://github.com/CedarLoom/skills/compare/v0.1.0...v0.1.1) (2026-12-16)
 
 

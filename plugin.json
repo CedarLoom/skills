@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "cedarloom-skills",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, docket, backlog, audit and maintain.",
   "author": {
     "name": "CedarLoom",

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "cedarloom-docket",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Asks every open decision at once as one bulk text in a configurable template: a short summary, then numbered questions with context, options and a recommended answer.",
   "author": {
     "name": "CedarLoom",
