@@ -123,8 +123,9 @@ const CONFIG_KEYS = new Set(['templates', 'presets', 'format']);
 
 // A section with its body, or a placeholder, in one pass: values substituted are never re-parsed as tags.
 const TOKEN = /\{\{#([a-zA-Z]+)\}\}([\s\S]*?)\{\{\/\1\}\}|\{\{([a-zA-Z]+)\}\}/g;
-const QUESTIONS_SECTION = /\{\{#questions\}\}[\s\S]*?\{\{\/questions\}\}/;
+const QUESTIONS_SECTION = /\{\{#questions\}\}([\s\S]*?)\{\{\/questions\}\}/;
 const OPTIONS_SECTION = /\{\{#options\}\}([\s\S]*?)\{\{\/options\}\}/;
+const SECTION_BLOCK = /\{\{#([a-zA-Z]+)\}\}[\s\S]*?\{\{\/\1\}\}/g;
 const FULL_SECTION_OPEN = /\{\{#(?:questions|decisions)\}\}/;
 const REQUIRED_QUESTION_TAGS = [
   '{{n}}',
@@ -197,6 +198,8 @@ function readTextFile(file: string, label: string, optional: boolean): string | 
       throw new BadInput(`${label} not found`);
     }
     if (code === 'EISDIR') throw new BadInput(`${label} is a directory, not a file`);
+    if (code === 'ENOTDIR') throw new BadInput(`${label} path has a non-directory component`);
+    if (code === 'ELOOP') throw new BadInput(`${label} has a circular symlink`);
     throw e;
   }
 }
@@ -204,6 +207,12 @@ function readTextFile(file: string, label: string, optional: boolean): string | 
 function line(value: unknown, what: string): string {
   if (typeof value !== 'string' || !value.trim()) throw new BadInput(`${what} must be a non-empty string`);
   return value.trim().replace(/\s+/g, ' ');
+}
+
+function pathValue(value: unknown, what: string): string {
+  if (typeof value !== 'string' || !value.trim()) throw new BadInput(`${what} must be a non-empty string`);
+  if (/[\r\n]/.test(value)) throw new BadInput(`${what} must not contain line breaks`);
+  return value.trim();
 }
 
 function parseConfidence(value: unknown, what: string): Confidence {
@@ -219,11 +228,11 @@ function parseStringList(value: unknown, what: string): string[] {
   return value.map((item, i) => line(item, `${what}[${i}]`));
 }
 
-function parseNonEmptyStringList(value: unknown, what: string): string[] {
+function parseNonEmptyPathList(value: unknown, what: string): string[] {
   if (!Array.isArray(value) || value.length === 0) {
     throw new BadInput(`${what} must be a non-empty array of strings`);
   }
-  return value.map((item, i) => line(item, `${what}[${i}]`));
+  return value.map((item, i) => pathValue(item, `${what}[${i}]`));
 }
 
 function parseOptionValue(value: unknown, what: string): QuestionOption {
@@ -353,6 +362,15 @@ function cleanTemplate(text: string): string {
     .replace(/^[ \t]*(\{\{[#/][a-zA-Z]+\}\})[ \t]*$/gm, '$1');
 }
 
+function stripNestedSections(body: string): string {
+  let out = body;
+  for (let last = ''; out !== last;) {
+    last = out;
+    out = out.replace(SECTION_BLOCK, '');
+  }
+  return out;
+}
+
 // Strips comments and standalone section-tag lines; a fragment without {{#questions}} or {{#decisions}}
 // overrides only the question block inside the shipped default format template.
 export function layout(template: string): string {
@@ -371,16 +389,30 @@ export function layout(template: string): string {
   fill(text, [ROOT_SCHEMA]);
 
   const qMatch = QUESTIONS_SECTION.exec(text);
-  const qBlock = qMatch?.[0] ?? '';
-  const missing = REQUIRED_QUESTION_TAGS.filter((tag) => !qBlock.includes(tag));
+  const qBody = qMatch?.[1] ?? '';
+  const qTopLevel = stripNestedSections(qBody);
+  const qWithOptions = qBody.replace(/\{\{#hasOptions\}\}([\s\S]*?)\{\{\/hasOptions\}\}/g, '$1');
+  const optMatch = OPTIONS_SECTION.exec(
+    qWithOptions.replace(/\{\{#(?!options\}\})([a-zA-Z]+)\}\}[\s\S]*?\{\{\/\1\}\}/g, ''),
+  );
+  const optTopLevel = optMatch ? stripNestedSections(optMatch[1] ?? '') : '';
+
+  const missing: string[] = [];
+  for (const tag of ['{{n}}', '{{question}}'] as const) {
+    if (!qTopLevel.includes(tag)) missing.push(tag);
+  }
+  if (!optMatch) {
+    missing.push('{{#options}}', '{{key}}', '{{text}}', '{{/options}}');
+  } else {
+    for (const tag of ['{{key}}', '{{text}}'] as const) {
+      if (!optTopLevel.includes(tag)) missing.push(tag);
+    }
+  }
+  for (const tag of ['{{recommended}}', '{{confidence}}'] as const) {
+    if (!qTopLevel.includes(tag)) missing.push(tag);
+  }
   if (missing.length) {
     throw new BadInput(`template: each question must show ${REQUIRED_QUESTION_TAGS.join(' ')}; missing ${missing.join(' ')}`);
-  }
-  const optMatch = OPTIONS_SECTION.exec(qBlock);
-  const optBody = optMatch?.[1] ?? '';
-  const missingInOpt = ['{{key}}', '{{text}}'].filter((tag) => !optBody.includes(tag));
-  if (missingInOpt.length) {
-    throw new BadInput(`template: {{#options}} must show {{key}} {{text}}; missing ${missingInOpt.join(' ')}`);
   }
   return text;
 }
@@ -459,6 +491,21 @@ function isInside(rootReal: string, candidate: string): boolean {
   return candidate === rootReal || candidate.startsWith(prefix);
 }
 
+function checkDanglingLink(targetPath: string, label: string, topReal: string): void {
+  let linkTarget: string | null = null;
+  try {
+    linkTarget = readlinkSync(targetPath);
+  } catch {
+    linkTarget = null;
+  }
+  if (linkTarget === null) return;
+  const targetResolved = resolve(dirname(targetPath), linkTarget);
+  if (!isInside(topReal, targetResolved) || targetResolved === topReal) {
+    throw new BadInput(`${label} leads outside the project`);
+  }
+  throw new BadInput(`${label} is a broken symlink`);
+}
+
 // Ensures every project file path (including symlinks and parent directories) resolves strictly inside the repo root.
 function resolveProjectPath(
   candidate: string,
@@ -477,21 +524,11 @@ function resolveProjectPath(
     }
     return real;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    // Detect a dangling symlink at `resolved` without a separate check-before-use on normal reads.
-    let linkTarget: string | null = null;
-    try {
-      linkTarget = readlinkSync(resolved);
-    } catch {
-      linkTarget = null;
-    }
-    if (linkTarget !== null) {
-      const targetResolved = resolve(dirname(resolved), linkTarget);
-      if (!isInside(topReal, targetResolved) || targetResolved === topReal) {
-        throw new BadInput(`${label} leads outside the project`);
-      }
-      throw new BadInput(`${label} is a broken symlink`);
-    }
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ELOOP') throw new BadInput(`${label} has a circular symlink`);
+    if (code === 'ENOTDIR') throw new BadInput(`${label} path has a non-directory component`);
+    if (code !== 'ENOENT') throw e;
+    checkDanglingLink(resolved, label, topReal);
     // Verify no existing ancestor between `resolved` and `topReal` is a symlink escaping `topReal`.
     let parent = dirname(resolved);
     while (parent !== topReal && isInside(topReal, parent)) {
@@ -502,7 +539,11 @@ function resolveProjectPath(
         }
         break;
       } catch (pe) {
-        if ((pe as NodeJS.ErrnoException).code !== 'ENOENT') throw pe;
+        const pcode = (pe as NodeJS.ErrnoException).code;
+        if (pcode === 'ELOOP') throw new BadInput(`${label} has a circular symlink`);
+        if (pcode === 'ENOTDIR') throw new BadInput(`${label} path has a non-directory component`);
+        if (pcode !== 'ENOENT') throw pe;
+        checkDanglingLink(parent, label, topReal);
         const next = dirname(parent);
         if (next === parent) break;
         parent = next;
@@ -528,7 +569,7 @@ function parseConfigObject(raw: unknown, label: string, projectCheck?: { project
   };
 
   if (raw['templates'] !== undefined) {
-    out.templates = parseNonEmptyStringList(raw['templates'], `${label} templates`);
+    out.templates = parseNonEmptyPathList(raw['templates'], `${label} templates`);
     for (const entry of out.templates) checkEntryPath(entry, 'templates');
   }
   if (raw['presets'] !== undefined) {
@@ -537,14 +578,14 @@ function parseConfigObject(raw: unknown, label: string, projectCheck?: { project
     const presets = Object.create(null) as Record<string, string[]>;
     for (const [name, list] of Object.entries(rawPresets)) {
       if (!TEMPLATE_NAME.test(name)) throw new BadInput(`${label} preset name "${name}" must match ${TEMPLATE_NAME}`);
-      const parsedList = parseNonEmptyStringList(list, `${label} presets.${name}`);
+      const parsedList = parseNonEmptyPathList(list, `${label} presets.${name}`);
       for (const entry of parsedList) checkEntryPath(entry, `presets.${name}`);
       presets[name] = parsedList;
     }
     out.presets = presets;
   }
   if (raw['format'] !== undefined) {
-    out.format = line(raw['format'], `${label} format`);
+    out.format = pathValue(raw['format'], `${label} format`);
     if (projectCheck) {
       const candidate = resolve(projectCheck.projectDir, out.format);
       if (!isInside(projectCheck.topReal, candidate) || candidate === projectCheck.topReal) {
@@ -713,7 +754,7 @@ export function resolveConfig(options: ResolveOptions = {}): ResolvedShape {
   let activePreset: string | null = null;
   if (options.templates !== undefined) {
     if (options.templates.length === 0) throw new BadInput('--templates must list at least one template');
-    baseRefs = options.templates.map((spec) => ({ spec: line(spec, '--templates entry'), origin: 'cli' }));
+    baseRefs = options.templates.map((spec) => ({ spec: pathValue(spec, '--templates entry'), origin: 'cli' }));
   } else if (options.preset !== undefined) {
     const presetName = line(options.preset, '--preset');
     if (!Object.hasOwn(mergedPresets, presetName)) {
@@ -734,7 +775,7 @@ export function resolveConfig(options: ResolveOptions = {}): ResolvedShape {
 
   const omits = new Set(
     (options.omitTemplates ?? []).map((raw) => {
-      const cleaned = line(raw, '--omit-template');
+      const cleaned = pathValue(raw, '--omit-template');
       return canonicalTemplateName(cleaned);
     }),
   );
@@ -744,20 +785,17 @@ export function resolveConfig(options: ResolveOptions = {}): ResolvedShape {
   });
 
   const added: TemplateRef[] = (options.addTemplates ?? []).map((spec) => ({
-    spec: line(spec, '--add-template'),
+    spec: pathValue(spec, '--add-template'),
     origin: 'cli',
   }));
 
   const resolvedTemplates: ResolvedTemplate[] = [];
   const seenPaths = new Set<string>();
-  const seenNames = new Set<string>();
   for (const ref of [...filtered, ...added]) {
     const item = resolveOneTemplate(ref, cwd, topReal, projectDir, userDir);
     const keyPath = realpathSync(item.path);
     if (seenPaths.has(keyPath)) continue;
-    if (TEMPLATE_NAME.test(ref.spec) && seenNames.has(item.name)) continue;
     seenPaths.add(keyPath);
-    seenNames.add(item.name);
     resolvedTemplates.push(item);
   }
 

@@ -425,6 +425,20 @@ test('presets, --templates, --add-template, and --omit-template compose determin
       ['tickets', 'custom-extra'],
     );
 
+    // Distinct files sharing basename `general` both stay active; consecutive spaces in paths are preserved.
+    const spacedPath = join(dir, 'my  docs/general.md');
+    writeAt(spacedPath, '# Custom General\n');
+    const rSameBase = runShape(
+      ['resolve', '--templates', spacedPath, '--add-template', 'general', '--json'],
+      { cwd: work, home, config },
+    );
+    assert.equal(rSameBase.status, 0, rSameBase.stderr);
+    const jSameBase = JSON.parse(rSameBase.stdout);
+    assert.deepEqual(
+      jSameBase.templates.map((t) => [t.name, t.source]),
+      [['general', 'cli'], ['general', 'shipped']],
+    );
+
     // Invalid combinations exit 2.
     for (const [args, pattern] of [
       [['resolve', '--preset', 'quick', '--templates', 'general'], /either --preset or --templates/],
@@ -502,6 +516,27 @@ test('project boundary security refuses symlinks and .. paths escaping the repos
     const rDirLink = runShape(['resolve'], { cwd: work, home, config });
     assert.equal(rDirLink.status, 2);
     assert.match(rDirLink.stderr, /leads outside the project/);
+    rmSync(join(work, '.cedarloom/shape'));
+
+    // 7. Dangling ancestor symlink at .cedarloom/shape pointing outside repo.
+    symlinkSync(join(dir, 'does-not-exist-outside'), join(work, '.cedarloom/shape'));
+    const rDanglingDir = runShape(['resolve'], { cwd: work, home, config });
+    assert.equal(rDanglingDir.status, 2);
+    assert.match(rDanglingDir.stderr, /leads outside the project/);
+    rmSync(join(work, '.cedarloom/shape'));
+
+    // 8. Circular symlink and non-directory parent exit 2 (never exit 1).
+    mkdirSync(join(work, '.cedarloom/shape'), { recursive: true });
+    symlinkSync(join(work, '.cedarloom/shape/format.md'), join(work, '.cedarloom/shape/format.md'));
+    const rLoop = runShape(['render', fullInput], { cwd: work, home, config });
+    assert.equal(rLoop.status, 2);
+    assert.match(rLoop.stderr, /circular symlink/);
+    rmSync(join(work, '.cedarloom/shape'), { recursive: true, force: true });
+
+    writeAt(join(work, '.cedarloom/shape'), 'not a directory');
+    const rNotDir = runShape(['resolve'], { cwd: work, home, config });
+    assert.equal(rNotDir.status, 2);
+    assert.match(rNotDir.stderr, /non-directory component/);
   });
 });
 
@@ -543,6 +578,9 @@ test('bad inputs, invalid confidence, and broken format templates fail determini
     ['{{summary}}\n{{#questions}}{{n}}. {{question}} {{#options}}{{key}}={{text}}{{/options}} -> {{recommended}}\n{{/questions}}', /missing \{\{confidence\}\}/],
     ['{{n}}. {{question}} -> {{recommended}} ({{confidence}})', /missing \{\{#options\}\} \{\{key\}\} \{\{text\}\} \{\{\/options\}\}/],
     ['{{summary}}\n{{#questions}}{{n}} {{question}} {{key}} {{text}} {{#options}}x{{/options}} {{recommended}} {{confidence}}{{/questions}}', /\{\{key\}\} is no placeholder here/],
+    // Nesting bypasses rejected: option {{text}} hidden inside {{#pros}}, or {{recommended}}/{{confidence}} hidden inside {{#options}}.
+    ['{{summary}}\n{{#questions}}{{n}}. {{question}} {{#options}}- {{key}}{{#pros}} {{text}}{{/pros}}{{/options}} -> {{recommended}} ({{confidence}}){{/questions}}', /missing \{\{text\}\}/],
+    ['{{summary}}\n{{#questions}}{{n}}. {{question}} {{#options}}- {{key}}: {{text}} -> {{recommended}} ({{confidence}}){{/options}}{{/questions}}', /missing \{\{recommended\}\} \{\{confidence\}\}/],
     ['<!-- only comment -->', /template: empty/],
   ];
   for (const [tpl, pattern] of badTemplates) {
@@ -699,7 +737,9 @@ test('refine and spec delegate bulk open decisions to shape in render-only mode'
     assert.doesNotMatch(text, /\(Recommended\)/);
   }
 
-  // Also test resolveConfig programmatic API directly.
-  const resolved = resolveConfig({ cwd: ROOT, env: { ...process.env, XDG_CONFIG_HOME: join(ROOT, '.nonexistent-xdg') } });
-  assert.equal(resolved.templates.length, 3);
+  // Also test resolveConfig programmatic API directly in an isolated temp directory.
+  withTemp(({ work, home, config }) => {
+    const resolved = resolveConfig({ cwd: work, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: config } });
+    assert.equal(resolved.templates.length, 3);
+  });
 });
