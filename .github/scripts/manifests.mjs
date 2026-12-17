@@ -376,7 +376,7 @@ export function validateRepoManifests(root = ROOT, { runCli = true } = {}) {
     [copilotMarket, '.github/plugin/marketplace.json'],
   ]) {
     if (isRecord(market) && Array.isArray(market.plugins)) {
-      const names = market.plugins.filter(isRecord).map((p) => p.name);
+      const names = market.plugins.map((p) => (isRecord(p) ? p.name : undefined));
       if (names.length !== 1 || names[0] !== PLUGIN_NAME) {
         errors.push(`${rel}: plugins must list only "${PLUGIN_NAME}"`);
       }

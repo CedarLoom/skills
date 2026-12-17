@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { importErrors, scanImports } from '../.github/scripts/imports-check.mjs';
-import { validateAgentPluginManifest, validateCodexMarketplace } from '../.github/scripts/manifests.mjs';
+import { validateAgentPluginManifest, validateCodexMarketplace, validateRepoManifests } from '../.github/scripts/manifests.mjs';
 import { lintSkill, skillNameErrors } from '../.github/scripts/skill-lint.mjs';
 import { tsconfigErrors } from '../.github/scripts/tsconfig-check.mjs';
 
@@ -55,6 +55,78 @@ test('validateCodexMarketplace enforces strict keys and existing local path', ()
     assert.ok(errs.some((e) => e.includes('unrecognized key "description"')));
     assert.ok(errs.some((e) => e.includes('does not exist')));
     assert.ok(errs.some((e) => e.includes('invalid policy.installation')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('validateRepoManifests enforces the cl plugin name across root manifests and marketplaces', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-repo-manifests-'));
+  try {
+    mkdirSync(join(dir, '.claude-plugin'), { recursive: true });
+    mkdirSync(join(dir, '.codex-plugin'), { recursive: true });
+    mkdirSync(join(dir, '.agents/plugins'), { recursive: true });
+    mkdirSync(join(dir, '.github/plugin'), { recursive: true });
+    mkdirSync(join(dir, 'skills/demo'), { recursive: true });
+    writeFileSync(join(dir, '.release-please-manifest.json'), '{"." : "0.2.0"}\n');
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.2.0' }));
+    writeFileSync(join(dir, 'plugin.json'), JSON.stringify({
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: 'cedarloom-skills',
+      version: '0.2.0',
+      description: 'Demo.',
+      license: 'MIT',
+    }));
+    writeFileSync(join(dir, '.claude-plugin/plugin.json'), JSON.stringify({
+      name: 'cl',
+      version: '0.2.0',
+      description: 'Demo.',
+      license: 'MIT',
+    }));
+    writeFileSync(join(dir, '.codex-plugin/plugin.json'), JSON.stringify({
+      name: 'cedarloom-skills',
+      version: '0.2.0',
+      skills: './skills/',
+    }));
+    writeFileSync(join(dir, '.claude-plugin/marketplace.json'), JSON.stringify({
+      name: 'cedarloom-skills',
+      owner: { name: 'CedarLoom' },
+      plugins: [{ name: 'cl', source: './' }, { name: 'extra', source: './' }],
+    }));
+    writeFileSync(join(dir, '.agents/plugins/marketplace.json'), JSON.stringify({
+      name: 'cedarloom-skills',
+      plugins: [{ name: 'cl', source: { source: 'local', path: '.' } }],
+    }));
+    writeFileSync(join(dir, '.github/plugin/marketplace.json'), JSON.stringify({
+      name: 'cedarloom-skills',
+      owner: { name: 'CedarLoom' },
+      plugins: [{ name: 'cl', description: 'Demo.', version: '0.2.0', source: '.' }],
+    }));
+    writeFileSync(join(dir, 'skills/demo/SKILL.md'), '---\nname: demo\ndescription: "Demo."\n---\n');
+
+    const errs = validateRepoManifests(dir, { runCli: false });
+    assert.ok(errs.some((e) => e.includes('plugin.json: name must be "cl"')));
+    assert.ok(errs.some((e) => e.includes('.codex-plugin/plugin.json: name must be "cl"')));
+    assert.ok(errs.some((e) => e.includes('.claude-plugin/marketplace.json: plugins must list only "cl"')));
+
+    writeFileSync(join(dir, 'plugin.json'), JSON.stringify({
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: 'cl',
+      version: '0.2.0',
+      description: 'Demo.',
+      license: 'MIT',
+    }));
+    writeFileSync(join(dir, '.codex-plugin/plugin.json'), JSON.stringify({
+      name: 'cl',
+      version: '0.2.0',
+      skills: './skills/',
+    }));
+    writeFileSync(join(dir, '.claude-plugin/marketplace.json'), JSON.stringify({
+      name: 'cedarloom-skills',
+      owner: { name: 'CedarLoom' },
+      plugins: [{ name: 'cl', source: './' }],
+    }));
+    assert.deepEqual(validateRepoManifests(dir, { runCli: false }), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
