@@ -1,5 +1,0 @@
-interface:
-  display_name: "Docket"
-  short_description: "Ask every open decision at once, answered in one reply"
-policy:
-  allow_implicit_invocation: true
