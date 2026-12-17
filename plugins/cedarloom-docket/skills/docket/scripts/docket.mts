@@ -89,7 +89,17 @@ function fill(text: string, scopes: Scope[]): string {
 // The template's text: comments and the lines of standalone section tags left out; one without a questions section is the
 // block of each question inside the default template.
 function layout(template: string): string {
-  const clean = (text: string) => text.replace(/\r\n?/g, '\n').replace(/^[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*(?:\n|$)/gm, '').replace(/<!--[\s\S]*?-->/g, '').replace(/^[ \t]*(\{\{[#/][a-z]+\}\})[ \t]*\n/gm, '$1');
+  const uncomment = (text: string) => {
+    // Until none is left: removing one comment can join the parts of another (<!<!---->--).
+    let out = text;
+    for (let last = ''; out !== last;) {
+      last = out;
+      out = out.replace(/^[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*(?:\n|$)/gm, '').replace(/<!--[\s\S]*?-->/g, '');
+    }
+    if (out.includes('<!--')) throw new BadInput('template: a <!-- comment without its -->');
+    return out;
+  };
+  const clean = (text: string) => uncomment(text.replace(/\r\n?/g, '\n')).replace(/^[ \t]*(\{\{[#/][a-z]+\}\})[ \t]*\n/gm, '$1');
   const own = clean(template);
   if (QUESTIONS.test(own)) return own;
   const block = own.trim();

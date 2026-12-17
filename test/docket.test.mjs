@@ -187,6 +187,7 @@ test('bad questions and templates exit 2 with the reason', () => {
     [DOCKET, '{{summary}}\n{{#questions}}{{titel}}{{/questions}}', /\{\{titel\}\} is no placeholder here/],
     [DOCKET, '{{summary}}\n{{#questions}}{{question}}', /\{\{#questions\}\} is no placeholder or closed section/],
     [DOCKET, '{{#options}}{{key}}{{/options}}{{#questions}}{{n}}{{/questions}}', /\{\{#options\}\} is no section here/],
+    [DOCKET, '{{summary}} <!<!---->-- {{#questions}}{{n}}{{/questions}}', /a <!-- comment without its -->/],
   ];
   for (const [data, template, message] of bad) {
     assert.throws(() => render(parseDocket(data), template), (e) => e instanceof BadInput && message.test(e.message), String(message));
