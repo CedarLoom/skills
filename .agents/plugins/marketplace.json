@@ -5,7 +5,7 @@
   },
   "plugins": [
     {
-      "name": "cedarloom-skills",
+      "name": "cl",
       "source": {
         "source": "local",
         "path": "."
