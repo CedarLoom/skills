@@ -291,7 +291,7 @@ function classify(root: string, cfg: Config, files: Record<string, FileInfo>, te
   for (const [p, f] of Object.entries(files)) {
     const target = realpathSync(join(root, p));
     if (listedOnce.has(target)) f.listed = 0;
-    listedOnce.add(target);
+    else if (f.listed > 0) listedOnce.add(target);
     const real = whole.has(p) ? target : null;
     f.always = real && !seen.has(real) ? f.tokens : f.listed;
     if (real) seen.add(real);

@@ -186,6 +186,27 @@ test('token-budget: a CLAUDE.md that links to AGENTS.md counts once', () => {
   assert.equal(measure(root, loadConfig(root)).alwaysLoaded, 100);
 });
 
+test('token-budget: a linked skill counts its listing once, ignoring earlier zero-listed aliases', () => {
+  const root = tempDir('token-budget-skill-symlink-');
+  mkdirSync(join(root, '.claude/skills/foo'), { recursive: true });
+  mkdirSync(join(root, 'docs/agents'), { recursive: true });
+  mkdirSync(join(root, 'plugins/p/skills/foo'), { recursive: true });
+  mkdirSync(join(root, 'skills/foo'), { recursive: true });
+  writeFileSync(join(root, 'plugins/p/skills/foo/SKILL.md'), skillMd(HIDDEN));
+  // Earlier aliases with listed=0 (hidden .claude/ alias and non-skill docs/agents alias) must not suppress the visible skill.
+  symlinkSync('../../../plugins/p/skills/foo/SKILL.md', join(root, '.claude/skills/foo/SKILL.md'));
+  symlinkSync('../../plugins/p/skills/foo/SKILL.md', join(root, 'docs/agents/foo.md'));
+  // A second visible alias still counts once.
+  symlinkSync('../../plugins/p/skills/foo/SKILL.md', join(root, 'skills/foo/SKILL.md'));
+
+  const m = measure(root, loadConfig(root));
+  assert.equal(m.files['.claude/skills/foo/SKILL.md'].listed, 0);
+  assert.equal(m.files['docs/agents/foo.md'].listed, 0);
+  assert.equal(m.files['plugins/p/skills/foo/SKILL.md'].listed, 10);
+  assert.equal(m.files['skills/foo/SKILL.md'].listed, 0);
+  assert.equal(m.listed, 10);
+});
+
 test('token-budget: links outside the repository, into .git, or to ignored files are not measured or read', () => {
   const outside = tempDir('token-budget-outside-');
   writeFileSync(join(outside, 'secret.md'), 'Never leak-marker.\n');
