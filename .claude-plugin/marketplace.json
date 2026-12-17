@@ -8,62 +8,8 @@
   "plugins": [
     {
       "name": "cedarloom-skills",
-      "source": "./plugins/cedarloom-skills",
-      "description": "Bundle of all CedarLoom portable skills: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-audit",
-      "source": "./plugins/cedarloom-audit",
-      "description": "Audits instructions, docs, code or doc drift with file and line evidence, token budgets and instruction linting.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-backlog",
-      "source": "./plugins/cedarloom-backlog",
-      "description": "Evidence-based issue backlog cleanup across gh, glab, tea, fj, az, acli or pasted exports with a local ledger, panel, spec and ready checks.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-kaizen",
-      "source": "./plugins/cedarloom-kaizen",
-      "description": "Standalone kaizen workflow, local mishap log, session-history summary and slim SessionStart mishap hook, with optional CedarLoom bridges.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-maintain",
-      "source": "./plugins/cedarloom-maintain",
-      "description": "Runs full, incremental, targeted, recurring or audit-only repository optimization and hardening passes with a local coverage ledger.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-refine",
-      "source": "./plugins/cedarloom-refine",
-      "description": "Refine one ticket into a ready spec with checks, risk class, size and blocked-by edges across gh, glab, tea, fj, az, acli or pasted text.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-research",
-      "source": "./plugins/cedarloom-research",
-      "description": "Researches a question or items, citing a source and a confidence per claim.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-scout",
-      "source": "./plugins/cedarloom-scout",
-      "description": "Reports upstream changes in a repository's tools and dependencies.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-shape",
-      "source": "./plugins/cedarloom-shape",
-      "description": "Plans and refines one or more goals using composable checklist templates and renders settled decisions and open questions in one configurable bulk text.",
-      "category": "development"
-    },
-    {
-      "name": "cedarloom-spec",
-      "source": "./plugins/cedarloom-spec",
-      "description": "Settle a task's goal, scope, risk class, steps and acceptance table before building.",
+      "source": "./",
+      "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.",
       "category": "development"
     }
   ]

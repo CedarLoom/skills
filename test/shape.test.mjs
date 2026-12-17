@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -16,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { validateAgentPluginManifest, validateRepoManifests } from '../.github/scripts/manifests.mjs';
+import { validateRepoManifests } from '../.github/scripts/manifests.mjs';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
 import { GIT, NO_FSMONITOR, gitEnv, gitOptions } from '../lib/git.mts';
 import { referencePath, skillPath } from '../lib/index.mts';
@@ -26,10 +24,10 @@ import {
   parseShapeInput,
   render,
   resolveConfig,
-} from '../plugins/cedarloom-shape/skills/shape/scripts/shape.mts';
+} from '../skills/shape/scripts/shape.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SKILL_DIR = join(ROOT, 'plugins/cedarloom-shape/skills/shape');
+const SKILL_DIR = join(ROOT, 'skills/shape');
 const SCRIPT = join(SKILL_DIR, 'scripts/shape.mts');
 const DEFAULT_FORMAT = readFileSync(join(SKILL_DIR, 'assets/format.md'), 'utf8');
 
@@ -706,24 +704,7 @@ test('shape skill passes lint, documents placeholders and assets, and is package
     assert.ok(DEFAULT_FORMAT.includes(`{{${tag}}}`), `assets/format.md documents {{${tag}}}`);
   }
 
-  const version = JSON.parse(readFileSync(join(ROOT, '.release-please-manifest.json'), 'utf8'))['.'];
-  const portable = JSON.parse(readFileSync(join(ROOT, 'plugins/cedarloom-shape/plugin.json'), 'utf8'));
-  assert.deepEqual(validateAgentPluginManifest(portable, 'plugins/cedarloom-shape/plugin.json'), []);
-  assert.equal(portable.version, version);
   assert.deepEqual(validateRepoManifests(ROOT, { runCli: false }), []);
-
-  const bundle = JSON.parse(readFileSync(join(ROOT, 'plugins/cedarloom-skills/.claude-plugin/plugin.json'), 'utf8'));
-  assert.ok(bundle.dependencies.includes('cedarloom-shape'));
-  assert.ok(!bundle.dependencies.includes('cedarloom-docket'));
-  for (const user of ['refine', 'spec']) {
-    const claude = JSON.parse(readFileSync(join(ROOT, `plugins/cedarloom-${user}/.claude-plugin/plugin.json`), 'utf8'));
-    assert.deepEqual(claude.dependencies, ['cedarloom-shape']);
-  }
-
-  const link = join(ROOT, 'skills/shape');
-  assert.equal(lstatSync(link).isSymbolicLink(), true);
-  assert.equal(readlinkSync(link), '../plugins/cedarloom-shape/skills/shape');
-  assert.equal(readFileSync(join(skillPath('shape'), 'SKILL.md'), 'utf8'), skillText);
 });
 
 test('refine and spec delegate bulk open decisions to shape in render-only mode', () => {

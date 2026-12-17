@@ -28,7 +28,6 @@
   "files": [
     "dist",
     "skills",
-    "!skills/.gitkeep",
     "plugin.json",
     "LICENSE",
     "README.md"
@@ -58,8 +57,7 @@
     "check": "node .github/scripts/check.mjs",
     "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "prepack": "node .github/scripts/pack.mjs prepack",
-    "postpack": "node .github/scripts/pack.mjs postpack"
+    "prepack": "node .github/scripts/pack.mjs prepack"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

@@ -2,13 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { validateAgentPluginManifest } from '../.github/scripts/manifests.mjs';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
 import { detectCedarLoom, packageRoot, referencePath, riskClassesReferencePath, skillPath } from '../lib/index.mts';
 
 test('@cedarloom/skills exports riskClassesReferencePath pointing to the canonical risk-classes reference', () => {
   assert.equal(riskClassesReferencePath, referencePath('spec', 'risk-classes.md'));
-  const canonical = join(packageRoot, 'plugins/cedarloom-spec/skills/spec/references/risk-classes.md');
+  const canonical = join(packageRoot, 'skills/spec/references/risk-classes.md');
   assert.equal(realpathSync(riskClassesReferencePath), realpathSync(canonical));
 
   const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
@@ -73,18 +72,4 @@ test('spec SKILL.md loads standalone without cedarloom on PATH', () => {
   assert.ok(cedarloomLoad >= 0 && cedarloomLoad < initialRisk, 'CedarLoom risk floors load before the initial Risk line');
   assert.ok(initialRisk < shortcut && shortcut < firstStep, 'initial Risk line and routine shortcut precede the steps');
   assert.doesNotMatch(skillText, /\.\.\/workflow\//);
-});
-
-test('cedarloom-spec plugin manifests are valid and match release version', () => {
-  const rp = JSON.parse(readFileSync(join(packageRoot, '.release-please-manifest.json'), 'utf8'));
-  const expectedVersion = rp['.'];
-
-  const portable = JSON.parse(readFileSync(join(packageRoot, 'plugins/cedarloom-spec/plugin.json'), 'utf8'));
-  assert.deepEqual(validateAgentPluginManifest(portable, 'plugins/cedarloom-spec/plugin.json'), []);
-  assert.equal(portable.name, 'cedarloom-spec');
-  assert.equal(portable.version, expectedVersion);
-
-  const claude = JSON.parse(readFileSync(join(packageRoot, 'plugins/cedarloom-spec/.claude-plugin/plugin.json'), 'utf8'));
-  assert.equal(claude.name, 'cedarloom-spec');
-  assert.equal(claude.version, expectedVersion);
 });

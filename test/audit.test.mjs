@@ -7,10 +7,10 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GIT, NO_FSMONITOR, gitOptions } from '../lib/git.mts';
-import { lint, run as runLint } from '../plugins/cedarloom-audit/skills/audit/scripts/lint.mts';
-import { check, loadConfig, measure, run as runBudget } from '../plugins/cedarloom-audit/skills/audit/scripts/token-budget.mts';
+import { lint, run as runLint } from '../skills/audit/scripts/lint.mts';
+import { check, loadConfig, measure, run as runBudget } from '../skills/audit/scripts/token-budget.mts';
 
-const SKILL_DIR = fileURLToPath(new URL('../plugins/cedarloom-audit/skills/audit', import.meta.url));
+const SKILL_DIR = fileURLToPath(new URL('../skills/audit', import.meta.url));
 const TOKEN_BUDGET_SCRIPT = join(SKILL_DIR, 'scripts/token-budget.mts');
 const LINT_SCRIPT = join(SKILL_DIR, 'scripts/lint.mts');
 

@@ -8,7 +8,7 @@ Run only the skill and library import boundary check: `node .github/scripts/chec
 
 Run unit tests (Node.js alone, no `cedarloom` on `PATH`): `node --test test/*.test.mjs`.
 
-Verify npm packaging (`dist/` build and `skills/` symlink dereferencing): `npm pack --dry-run`.
+Verify npm packaging (`dist/` build and `skills/`): `npm pack --dry-run`.
 
 ## Before you push
 
@@ -18,8 +18,9 @@ Verify npm packaging (`dist/` build and `skills/` symlink dereferencing): `npm p
 
 ## Rules
 
+- **One plugin:** The repository root is the `cedarloom-skills` plugin for every host. Each skill is a real folder in `skills/<name>/`, never a symlink: Codex skips symlinks when it copies a plugin.
 - **Strict TypeScript:** Every `.mts` source passes `tsc -p tsconfig.json` with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, and `noFallthroughCasesInSwitch`.
-- **Zero runtime dependencies:** `lib/` and skill scripts import only `node:*` built-ins and relative modules within `lib/` or the same plugin. Never copy external package code.
+- **Zero runtime dependencies:** `lib/` and skill scripts import only `node:*` built-ins and relative modules within `lib/` or the same skill folder; each skill's `scripts/lib/` holds byte-identical copies of the `lib/` helpers it needs. Never copy external package code.
 - **Standalone first:** Every skill and script works without `cedarloom` on `PATH`. CedarLoom-specific instructions live in `references/cedarloom.md`, loaded only when detected.
 - **Git and child processes:** Spawn executables by absolute path without a shell, set `windowsHide: true`, `timeout`, and `killSignal: 'SIGKILL'`, drop caller `GIT_*` repo variables, and pass `-c core.fsmonitor=false`. Avoid check-then-use file races (`existsSync` before read or write): open or read directly and handle `ENOENT`.
 - **Public text:** Name no private repository or its items, add no AI attribution, and use no em dashes or emojis.

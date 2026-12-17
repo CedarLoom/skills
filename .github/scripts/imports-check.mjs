@@ -1,6 +1,6 @@
-// Verifies that lib/ and plugins/ runtime TypeScript/JavaScript files import only Node.js built-ins
-// (`node:*`) and relative modules within lib/ or their own plugin/skill folder (zero external runtime deps),
-// and that synced helpers under plugins/*/skills/*/scripts/lib/ match root lib/ byte-for-byte.
+// Verifies that lib/, skills/ and hooks/ runtime TypeScript/JavaScript files import only Node.js built-ins
+// (`node:*`) and relative modules within lib/, their own skill folder or the plugin's hooks/ and skills/ (zero external
+// runtime deps), and that synced helpers under skills/*/scripts/lib/ match root lib/ byte-for-byte.
 // Usage: node .github/scripts/imports-check.mjs
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
@@ -61,15 +61,14 @@ export function extractSpecifiers(text) {
 export function importErrors(relPath, text) {
   const errors = [];
   const inLib = relPath.startsWith('lib/');
-  const skillMatch = /^(plugins\/[^/]+\/skills\/[^/]+)\//.exec(relPath);
+  const skillMatch = /^(skills\/[^/]+)\//.exec(relPath);
   const skillDir = skillMatch ? skillMatch[1] : null;
-  const pluginMatch = /^(plugins\/[^/]+)\//.exec(relPath);
-  const pluginDir = pluginMatch ? pluginMatch[1] : null;
+  const inHooks = relPath.startsWith('hooks/');
 
   for (const spec of extractSpecifiers(text)) {
     if (spec.startsWith('node:')) continue;
     if (!spec.startsWith('.')) {
-      errors.push(`${relPath}: disallowed external import "${spec}" (only node:* built-ins and lib/ or same-plugin relative imports are allowed)`);
+      errors.push(`${relPath}: disallowed external import "${spec}" (only node:* built-ins and relative imports inside the repository are allowed)`);
       continue;
     }
     const target = posix.normalize(posix.join(posix.dirname(relPath), spec));
@@ -87,28 +86,24 @@ export function importErrors(relPath, text) {
       const sameSkill = target === skillDir || target.startsWith(`${skillDir}/`);
       if (!sameSkill) {
         if (target.startsWith('lib/')) {
-          errors.push(`${relPath}: skill script import "${spec}" crosses plugin boundary to "${target}" (sync needed lib/ helpers into scripts/lib/ instead)`);
+          errors.push(`${relPath}: skill script import "${spec}" crosses skill boundary to "${target}" (sync needed lib/ helpers into scripts/lib/ instead)`);
         } else {
           errors.push(`${relPath}: skill import "${spec}" resolves to "${target}" (must stay in ${skillDir}/)`);
         }
       }
       continue;
     }
-    if (pluginDir) {
-      const samePlugin = target === pluginDir || target.startsWith(`${pluginDir}/`);
-      const sharedLib = target.startsWith('lib/');
-      if (!samePlugin && !sharedLib) {
-        errors.push(`${relPath}: plugin import "${spec}" resolves to "${target}" (must stay in ${pluginDir}/ or lib/)`);
-      }
+    if (inHooks && !/^(?:hooks|skills|lib)\//.test(target)) {
+      errors.push(`${relPath}: hook import "${spec}" resolves to "${target}" (must stay in hooks/, skills/ or lib/)`);
     }
   }
   return errors;
 }
 
-const SYNCED_LIB = /^plugins\/[^/]+\/skills\/[^/]+\/scripts\/lib\/(.+)$/;
-const SYNCED_LIB_DIR = /^plugins\/[^/]+\/skills\/[^/]+\/scripts\/lib$/;
+const SYNCED_LIB = /^skills\/[^/]+\/scripts\/lib\/(.+)$/;
+const SYNCED_LIB_DIR = /^skills\/[^/]+\/scripts\/lib$/;
 
-// Verify every synced helper under plugins/*/skills/*/scripts/lib/ matches root lib/<name> byte-for-byte.
+// Verify every synced helper under skills/*/scripts/lib/ matches root lib/<name> byte-for-byte.
 export function syncedLibErrors(root, files, symlinkFiles = new Set()) {
   const errors = [];
   for (const rel of files) {
@@ -170,13 +165,14 @@ export function scanImports(root = ROOT) {
   const symlinkDirs = [];
   const files = [
     ...walkCode(root, 'lib', symlinkFiles, symlinkDirs),
-    ...walkCode(root, 'plugins', symlinkFiles, symlinkDirs),
+    ...walkCode(root, 'skills', symlinkFiles, symlinkDirs),
+    ...walkCode(root, 'hooks', symlinkFiles, symlinkDirs),
   ].sort();
   const errors = [
     ...symlinkDirs.sort().map((rel) => `${rel}: must be a directory of regular synced copies, not a symlink`),
     ...files.flatMap((rel) => {
       if (symlinkFiles.has(rel)) {
-        return SYNCED_LIB.test(rel) ? [] : [`${rel}: plugin or lib source file must not be a symlink`];
+        return SYNCED_LIB.test(rel) ? [] : [`${rel}: skill, hook or lib source file must not be a symlink`];
       }
       return importErrors(rel, readFileSync(join(root, rel), 'utf8'));
     }),

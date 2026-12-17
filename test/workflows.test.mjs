@@ -40,7 +40,7 @@ test('release.yml uses per-commit release concurrency and creates tagged label b
   assert.match(block, /^gh label create 'autorelease: tagged' .*--force\ngh pr edit /m);
 });
 
-test('release.yml creates one Release on v<version> and pushes per-plugin <plugin>--v<version> tags', () => {
+test('release.yml creates one Release on v<version> and pushes the plugin <plugin>--v<version> tag', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-release-test-'));
   try {
     writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## [0.1.0](x) (2026-12-16)\n\n### Features\n\n* scaffold\n\n## [0.0.0](x)\n\n* init\n');
@@ -78,10 +78,8 @@ test('release.yml creates one Release on v<version> and pushes per-plugin <plugi
       ['release', 'create', 'v0.1.0', '--repo', 'CedarLoom/skills', '--target', 'abc123', '--notes', '\n### Features\n\n* initial', '--latest'],
     ]);
 
-    mkdirSync(join(dir, 'plugins/cedarloom-skills/.claude-plugin'), { recursive: true });
-    mkdirSync(join(dir, 'plugins/cedarloom-research/.claude-plugin'), { recursive: true });
-    writeFileSync(join(dir, 'plugins/cedarloom-skills/.claude-plugin/plugin.json'), '{"name":"cedarloom-skills"}\n');
-    writeFileSync(join(dir, 'plugins/cedarloom-research/.claude-plugin/plugin.json'), '{"name":"cedarloom-research"}\n');
+    mkdirSync(join(dir, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(dir, '.claude-plugin/plugin.json'), '{"name":"cedarloom-skills"}\n');
     mkdirSync(join(dir, 'git-calls'));
     const gitStub = [
       'n=0',
@@ -92,7 +90,7 @@ test('release.yml creates one Release on v<version> and pushes per-plugin <plugi
       '}',
       '',
     ].join('\n');
-    const tagOut = spawnSync('bash', ['-e', '-c', gitStub + runBlock(release, 'Push per-plugin version tags')], {
+    const tagOut = spawnSync('bash', ['-e', '-c', gitStub + runBlock(release, 'Push the plugin version tag')], {
       cwd: dir,
       env: { ...process.env, SHA: 'abc123', VERSION: '0.1.0' },
       encoding: 'utf8',
@@ -102,9 +100,6 @@ test('release.yml creates one Release on v<version> and pushes per-plugin <plugi
       .sort((a, b) => Number(a) - Number(b))
       .map((f) => readFileSync(join(dir, 'git-calls', f), 'utf8').split('\0').slice(0, -1));
     assert.deepEqual(gitCalls, [
-      ['ls-remote', '--exit-code', '--tags', 'origin', 'refs/tags/cedarloom-research--v0.1.0'],
-      ['tag', 'cedarloom-research--v0.1.0', 'abc123'],
-      ['push', 'origin', 'refs/tags/cedarloom-research--v0.1.0'],
       ['ls-remote', '--exit-code', '--tags', 'origin', 'refs/tags/cedarloom-skills--v0.1.0'],
       ['tag', 'cedarloom-skills--v0.1.0', 'abc123'],
       ['push', 'origin', 'refs/tags/cedarloom-skills--v0.1.0'],
