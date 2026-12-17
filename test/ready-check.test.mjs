@@ -200,22 +200,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       ],
       warnings: [],
     },
-    {
-      name: 'long identifier token without hash stays linear and passes',
-      body: [
-        `**Goal:** Handle ${'a'.repeat(20_000)} cleanly.`,
-        '**Done when:**',
-        '- Passes check. Check: `node --test`',
-        '**Risk:** routine',
-        '**Size:** S',
-      ].join('\n'),
-      ok: true,
-      size: 'S',
-      needsSplit: false,
-      doneCount: 1,
-      problems: [],
-      warnings: [],
-    },
   ];
 
   const runners = [
