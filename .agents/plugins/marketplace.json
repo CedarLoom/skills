@@ -5,7 +5,7 @@
   },
   "plugins": [
     {
-      "name": "cl",
+      "name": "skills",
       "source": {
         "source": "local",
         "path": "."

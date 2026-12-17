@@ -60,7 +60,7 @@ test('kaizen keeps synced lib copies and the plugin carries its slim host hook c
   ]);
 
   const codexManifest = JSON.parse(readFileSync(join(ROOT, '.codex-plugin/plugin.json'), 'utf8'));
-  assert.equal(codexManifest.name, 'cl');
+  assert.equal(codexManifest.name, 'skills');
   assert.equal(codexManifest.skills, './skills/');
   assert.equal(codexManifest.hooks, './hooks/codex.json');
 
@@ -69,8 +69,8 @@ test('kaizen keeps synced lib copies and the plugin carries its slim host hook c
   assert.match(codexHooks.hooks.SessionStart[0].hooks[0].command, /mishap-hook\.mts.*--agent codex/);
 
   const agyHooks = JSON.parse(readFileSync(join(ROOT, 'hooks.json'), 'utf8'));
-  assert.equal(agyHooks.cl.SessionStart.length, 1);
-  assert.match(agyHooks.cl.SessionStart[0].command, /mishap-hook\.mts --agent antigravity/);
+  assert.equal(agyHooks.skills.SessionStart.length, 1);
+  assert.match(agyHooks.skills.SessionStart[0].command, /mishap-hook\.mts --agent antigravity/);
 
   const skillText = readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8');
   assert.match(skillText, /references\/cedarloom\.md/);

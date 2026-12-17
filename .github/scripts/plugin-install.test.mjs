@@ -11,7 +11,7 @@ import { executable } from '../../lib/git.mts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const marketplace = JSON.parse(readFileSync(join(root, '.claude-plugin/marketplace.json'), 'utf8'));
-assert.deepEqual(marketplace.plugins.map((p) => p.name), ['cl']);
+assert.deepEqual(marketplace.plugins.map((p) => p.name), ['skills']);
 const claudeBin = executable('claude');
 const skip = !claudeBin && !process.env.CI;
 
