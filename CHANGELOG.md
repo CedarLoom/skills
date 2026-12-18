@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.6.0](https://github.com/CedarLoom/skills/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### Features
+
+* **detect:** say why a capabilities output is refused, and refuse a newer contract major ([#54](https://github.com/CedarLoom/skills/issues/54)) ([d7ede81](https://github.com/CedarLoom/skills/commit/d7ede812179e4a51a30724ac2cbbf601643896e2))
+
+
+### Bug fixes
+
+* **audit:** measure root skills/ folders, and correct texts the code contradicts ([#38](https://github.com/CedarLoom/skills/issues/38)) ([64733a7](https://github.com/CedarLoom/skills/commit/64733a7e73e0be19b3d9cec2051d206fdf81c4ad))
+* **backlog:** run refine's ready check, from one shared copy ([#48](https://github.com/CedarLoom/skills/issues/48)) ([221547e](https://github.com/CedarLoom/skills/commit/221547e638a353b42c5d5a529f20ae76e88e4333))
+* **detect:** read the features of cedarloom capabilities as the switches the CLI prints ([#50](https://github.com/CedarLoom/skills/issues/50)) ([634817e](https://github.com/CedarLoom/skills/commit/634817ec41d5ce96431562236d80149959501cd9))
+* keep a skill's local folder out of git with one helper ([#49](https://github.com/CedarLoom/skills/issues/49)) ([afa6c75](https://github.com/CedarLoom/skills/commit/afa6c75f805bc58a2f72eb70239717f3505fb8b4))
+* **maintain:** let the approved changes be made with Edit and Write ([#47](https://github.com/CedarLoom/skills/issues/47)) ([3dc485c](https://github.com/CedarLoom/skills/commit/3dc485c0296197681fcec14319fc9071a50632b4))
+
+
+### Performance
+
+* **maintain:** read the knowledge base with one git ls-tree and one hash per file ([#46](https://github.com/CedarLoom/skills/issues/46)) ([801b99d](https://github.com/CedarLoom/skills/commit/801b99de3da8c3b44a2e01ee643185bcd8b0e88f))
+* **scout:** open only the files an item can come from ([#45](https://github.com/CedarLoom/skills/issues/45)) ([55d2949](https://github.com/CedarLoom/skills/commit/55d29495d603b22879425d9618568c217e1b5e80))
+
+
+### Documentation
+
+* **readme:** final pass docs: list every skill and the package's path exports ([#51](https://github.com/CedarLoom/skills/issues/51)) ([167554c](https://github.com/CedarLoom/skills/commit/167554cb2a2a28a04b31d3863e54cf414d0f5b07))
+
 ## [0.5.0](https://github.com/CedarLoom/skills/compare/v0.4.0...v0.5.0) (2026-12-17)
 
 
