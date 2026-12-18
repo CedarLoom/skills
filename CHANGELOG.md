@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/CedarLoom/skills/compare/v0.6.0...v0.6.1) (2026-12-18)
+
+
+### Documentation
+
+* **readme:** keep the README to install and a quick start, and move skills, packaging and helpers to docs ([#55](https://github.com/CedarLoom/skills/issues/55)) ([85f0588](https://github.com/CedarLoom/skills/commit/85f05883ce851feebba52c8a67565f613c73ad55))
+
 ## [0.6.0](https://github.com/CedarLoom/skills/compare/v0.5.0...v0.6.0) (2026-12-18)
 
 
