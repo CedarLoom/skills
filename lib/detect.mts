@@ -39,8 +39,9 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
-// The major of the CLI's JSON contract (`contract` in `cedarloom capabilities --json`) these skills read.
-const CONTRACT_MAJOR = 1;
+// The newest major of the CLI's JSON contract (`contract` in `cedarloom capabilities --json`) these skills read: majors 1 to 3
+// keep the fields they read.
+const CONTRACT_MAJOR = 3;
 
 type Parsed = { readonly capabilities: CedarLoomCapabilities } | { readonly refused: string };
 
