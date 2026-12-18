@@ -1,0 +1,31 @@
+# Skills
+
+Every skill runs standalone with Node.js built-ins and zero external runtime dependencies. When the `cedarloom` CLI is installed on `PATH`, skills detect its active capabilities and unlock optional CedarLoom integrations.
+
+| Skill | What it does |
+| --- | --- |
+| `research` | Researches a question or items, citing a source and a confidence per claim. |
+| `scout` | Reports upstream changes in a repository's tools and dependencies. |
+| `kaizen` | Summarizes recent local session history, ranks mishap log causes and proposes improvements for the user to decide. On Claude Code, Codex and Antigravity, a SessionStart hook tells each session how to record mishaps. |
+| `refine` | Refines one ticket into a ready spec with Goal, Done when checks, risk class, size S or M, and split blocked-by edges across gh, glab, tea, fj, az, acli or pasted text. |
+| `spec` | Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. |
+| `shape` | Plans and refines one or more goals using composable checklist templates, then renders settled decisions and open questions in one bulk text. |
+| `backlog` | Cleans up an issue backlog on evidence across gh, glab, tea, fj, az, acli or pasted exports: verifies issues against code and releases, maps duplicates and dependencies, refines specs and applies approved changes. |
+| `audit` | Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. |
+| `maintain` | Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs drift, resuming from a coverage ledger. It starts on a clean working tree. |
+
+## Use
+
+Claude Code and Codex list a plugin's skills under the plugin's name. Claude Code also takes the short name wherever no other skill has it; Codex takes only the listed form.
+
+| Host | Type | Listed as |
+| --- | --- | --- |
+| Claude Code | `/refine` or `/cedarloom-skills:refine` | `/cedarloom-skills:refine` |
+| Codex | `$cedarloom-skills:refine` | `$cedarloom-skills:refine` |
+| Antigravity | `/refine` | `/refine` |
+
+## Format
+
+The skills follow the [Agent Skills specification](https://agentskills.io/specification), its open skill directory and front matter format. Some skills add Claude Code front matter keys (`argument-hint`, `disable-model-invocation`) that the specification does not define and its reference validator rejects.
+
+Full list of acknowledgements: [Acknowledgements on the CedarLoom site](https://cedarloom.github.io/#acknowledgements).
