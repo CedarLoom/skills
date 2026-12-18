@@ -57,7 +57,7 @@ The repository root is the plugin: each skill is a real folder in `skills/<name>
 
 - `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`).
 - `lib/help.mts`: standard `--help` usage output from a script's leading comment block.
-- `lib/detect.mts`: fast `cedarloom` autodetection via `PATH` lookup and `cedarloom capabilities --json` with a short timeout and standalone `null` fallback.
+- `lib/detect.mts`: fast `cedarloom` autodetection via `PATH` lookup and `cedarloom capabilities --json` with a short timeout and standalone `null` fallback; output it refuses, such as a newer contract major, prints the reason on stderr.
 
 The root entry also exports `packageRoot` and `skillsDir`, the installed package's folder and its `skills` folder, and `skillPath`, `referencePath` and `riskClassesReferencePath`, which resolve a skill folder or reference file in it. `@cedarloom/skills/skills/*` exposes each skill's files, and `@cedarloom/skills/references/risk-classes.md` is the risk classes reference of `spec`.
 

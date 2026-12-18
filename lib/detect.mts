@@ -39,22 +39,33 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
-function parseCapabilities(stdout: string): CedarLoomCapabilities | null {
+// The major of the CLI's JSON contract (`contract` in `cedarloom capabilities --json`) these skills read.
+const CONTRACT_MAJOR = 1;
+
+type Parsed = { readonly capabilities: CedarLoomCapabilities } | { readonly refused: string };
+
+function parseCapabilities(stdout: string): Parsed {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch {
-    return null;
+    return { refused: 'not JSON' };
   }
-  if (!isRecord(parsed)) return null;
+  if (!isRecord(parsed)) return { refused: 'not a JSON object' };
+  const contract = parsed['contract'];
+  if (contract !== undefined) {
+    const major = isRecord(contract) ? contract['major'] : undefined;
+    if (typeof major !== 'number' || !Number.isInteger(major)) return { refused: 'contract has no whole major' };
+    if (major > CONTRACT_MAJOR) return { refused: `contract major ${major} is newer than ${CONTRACT_MAJOR}, the one these skills read` };
+  }
   const version = parsed['version'];
-  if (typeof version !== 'string' || version.trim() === '') return null;
+  if (typeof version !== 'string' || version.trim() === '') return { refused: 'version is missing or empty' };
   const rawFeatures = parsed['features'];
-  if (rawFeatures !== undefined && !isSwitches(rawFeatures)) return null;
+  if (rawFeatures !== undefined && !isSwitches(rawFeatures)) return { refused: 'features is not an object of booleans' };
   const rawProviders = parsed['providers'];
-  if (rawProviders !== undefined && !isRecord(rawProviders)) return null;
+  if (rawProviders !== undefined && !isRecord(rawProviders)) return { refused: 'providers is not an object' };
   const rawSkills = parsed['skills'];
-  if (rawSkills !== undefined && !isStringArray(rawSkills)) return null;
+  if (rawSkills !== undefined && !isStringArray(rawSkills)) return { refused: 'skills is not a list of strings' };
 
   const base: Record<string, unknown> = { ...parsed };
   base['version'] = version;
@@ -62,7 +73,7 @@ function parseCapabilities(stdout: string): CedarLoomCapabilities | null {
   base['features'] = Object.entries(rawFeatures ?? {}).flatMap(([name, on]) => (on ? [name] : []));
   base['providers'] = rawProviders ?? {};
   if (rawSkills !== undefined) base['skills'] = rawSkills;
-  return base as CedarLoomCapabilities;
+  return { capabilities: base as CedarLoomCapabilities };
 }
 
 // Locate the `cedarloom` executable in absolute directories of PATH.
@@ -71,7 +82,8 @@ export function findCedarLoom(pathEnv: string | undefined = process.env['PATH'])
 }
 
 // Detect CedarLoom capabilities via `cedarloom capabilities --json`.
-// Returns null if `cedarloom` is missing from PATH, exits non-zero, times out, or emits invalid JSON.
+// Returns null if `cedarloom` is missing from PATH, exits non-zero or times out, and also for output it refuses, after one
+// line on stderr that names the reason.
 export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilities | null {
   const pathEnv = options.pathEnv ?? (options.env !== undefined ? options.env['PATH'] : process.env['PATH']);
   const bin = findCedarLoom(pathEnv);
@@ -90,7 +102,12 @@ export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilit
   });
 
   if (result.error || result.status !== 0 || typeof result.stdout !== 'string') return null;
-  return parseCapabilities(result.stdout);
+  const parsed = parseCapabilities(result.stdout);
+  if ('refused' in parsed) {
+    process.stderr.write(`cedarloom capabilities --json refused (${parsed.refused}): running without CedarLoom\n`);
+    return null;
+  }
+  return parsed.capabilities;
 }
 
 // Whether detected capabilities report a given feature name.
