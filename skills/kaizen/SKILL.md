@@ -3,7 +3,7 @@ name: kaizen
 description: "Summarizes recent local session history, ranks mishap log causes and proposes improvements for the user to decide. Use when asked, about once a week, or before and after changing workflows, rules or tooling."
 disable-model-invocation: true
 metadata:
-  writes: "After the user decides: updates the Status line of each decided mishap cause file in the mishap folder. Proposals stay in the conversation; no change to rules, skills, settings, memory or code."
+  writes: "After the user decides: updates the Status line of each decided mishap cause file in the mishap folder. Proposals stay in the conversation unless CedarLoom Improve is active. When active, it writes scratch files and local improvement logs, and files or updates a plan issue only after approval (references/cedarloom.md). No change to rules, skills, settings, memory or code."
 ---
 
 # Kaizen
