@@ -1,0 +1,5 @@
+# The Dependabot cooldown is 7 days here (dependabot.yml), the zizmor default; the shared gates default to 3.
+rules:
+  dependabot-cooldown:
+    config:
+      days: 7

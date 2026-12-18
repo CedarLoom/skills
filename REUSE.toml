@@ -1,6 +1,6 @@
 version = 1
 
-# Copyright and license of every file, checked by `reuse lint` in checks.yml.
+# Copyright and license of every file, checked by `reuse lint` in ci.yml.
 [[annotations]]
 path = "**"
 SPDX-FileCopyrightText = "2026 Eike Landin"

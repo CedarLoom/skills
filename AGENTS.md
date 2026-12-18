@@ -30,5 +30,4 @@ Verify npm packaging (`dist/` build and `skills/`): `npm pack --dry-run`.
 
 ## CI deviations
 
-- CI runs its own pull request checks (`checks.yml`, `pr-title.yml`), a deviation from the CI checklist in LandinHaus/workflows [`docs/ci-conventions.md`](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md), which asks for its shared `gates.yml`. [CedarLoom/.github#49](https://github.com/CedarLoom/.github/issues/49) moves them to `gates.yml` after the docs pass.
-- Dependabot waits 7 days before it proposes an update (`cooldown` in `.github/dependabot.yml`), not the 3 days of the CI checklist in LandinHaus/workflows [`docs/ci-conventions.md`](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md): zizmor's `dependabot-cooldown` audit, which CI runs, asks for 7.
+- Dependabot waits 7 days before it proposes an update (`cooldown` in `.github/dependabot.yml`), not the 3 days of the CI checklist in LandinHaus/workflows [`docs/ci-conventions.md`](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md): zizmor's `dependabot-cooldown` audit, which CI runs, asks for 7, so `.github/zizmor.yml` sets 7 days.
