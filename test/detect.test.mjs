@@ -35,7 +35,7 @@ test('detectCedarLoom parses valid cedarloom capabilities --json output', () => 
   try {
     const { binDir, bin } = writeMockBinary(
       dir,
-      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","features":["workflow","measures"],"providers":{"issues":"github"},"skills":["workflow","away"]}\'; else exit 2; fi',
+      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","features":{"workflow":true,"measures":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow","away"]}\'; else exit 2; fi',
     );
     assert.equal(findCedarLoom(binDir), bin);
     const caps = detectCedarLoom({ pathEnv: binDir, env: { PATH: binDir } });
@@ -46,6 +46,7 @@ test('detectCedarLoom parses valid cedarloom capabilities --json output', () => 
       skills: ['workflow', 'away'],
     });
     assert.equal(hasFeature(caps, 'measures'), true);
+    assert.equal(hasFeature(caps, 'bench'), false, 'a switch that is off is no capability');
     assert.equal(hasFeature(caps, 'unknown'), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -56,9 +57,10 @@ test('detectCedarLoom returns null on non-zero exit, invalid JSON, or invalid sc
   const cases = [
     ['non-zero exit', 'exit 1'],
     ['invalid json', 'printf "{broken"'],
-    ['missing version', 'printf \'{"features":["workflow"]}\''],
-    ['empty version', 'printf \'{"version":"   ","features":[]}\''],
-    ['non-array features', 'printf \'{"version":"0.1.0","features":"workflow"}\''],
+    ['missing version', 'printf \'{"features":{"workflow":true}}\''],
+    ['empty version', 'printf \'{"version":"   ","features":{}}\''],
+    ['features as a list', 'printf \'{"version":"0.1.0","features":["workflow"]}\''],
+    ['a feature switch that is no boolean', 'printf \'{"version":"0.1.0","features":{"workflow":"on"}}\''],
     ['non-object providers', 'printf \'{"version":"0.1.0","providers":[]}\''],
   ];
   for (const [label, script] of cases) {

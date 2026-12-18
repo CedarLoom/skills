@@ -11,6 +11,7 @@ export interface CedarLoomProviders {
 
 export interface CedarLoomCapabilities {
   readonly version: string;
+  /** The names of the feature switches that are on. */
   readonly features: readonly string[];
   readonly providers: CedarLoomProviders;
   readonly skills?: readonly string[];
@@ -30,6 +31,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isSwitches(value: unknown): value is Record<string, boolean> {
+  return isRecord(value) && Object.values(value).every((on) => typeof on === 'boolean');
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
@@ -45,7 +50,7 @@ function parseCapabilities(stdout: string): CedarLoomCapabilities | null {
   const version = parsed['version'];
   if (typeof version !== 'string' || version.trim() === '') return null;
   const rawFeatures = parsed['features'];
-  if (rawFeatures !== undefined && !isStringArray(rawFeatures)) return null;
+  if (rawFeatures !== undefined && !isSwitches(rawFeatures)) return null;
   const rawProviders = parsed['providers'];
   if (rawProviders !== undefined && !isRecord(rawProviders)) return null;
   const rawSkills = parsed['skills'];
@@ -53,7 +58,8 @@ function parseCapabilities(stdout: string): CedarLoomCapabilities | null {
 
   const base: Record<string, unknown> = { ...parsed };
   base['version'] = version;
-  base['features'] = rawFeatures ?? [];
+  // The CLI prints each feature switch with its value; the capabilities name the ones that are on.
+  base['features'] = Object.entries(rawFeatures ?? {}).flatMap(([name, on]) => (on ? [name] : []));
   base['providers'] = rawProviders ?? {};
   if (rawSkills !== undefined) base['skills'] = rawSkills;
   return base as CedarLoomCapabilities;

@@ -521,7 +521,7 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
     // 2. Mock cedarloom with measures enabled (without kaizen improve feature)
     const measuresDir = writeMockCedarLoom(
       join(root, 'mock-measures'),
-      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","features":["workflow","measures"],"providers":{"issues":"github"}}\'; else exit 2; fi',
+      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","features":{"workflow":true,"measures":true},"providers":{"issues":"github"}}\'; else exit 2; fi',
     );
     const measuresRes = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], {
       cwd: root,
@@ -544,7 +544,7 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
     // 3. Mock cedarloom with kaizen feature enabled
     const improveDir = writeMockCedarLoom(
       join(root, 'mock-improve'),
-      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","features":["workflow","measures","kaizen"],"providers":{"issues":"github"}}\'; else exit 2; fi',
+      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","features":{"workflow":true,"measures":true,"kaizen":true},"providers":{"issues":"github"}}\'; else exit 2; fi',
     );
     const improveRes = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], {
       cwd: root,

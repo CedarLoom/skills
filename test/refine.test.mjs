@@ -340,7 +340,7 @@ test('detectMode activates cedarloom mode with a mock cedarloom binary and falls
     const mock = join(binDir, 'cedarloom');
     writeFileSync(
       mock,
-      '#!/bin/sh\necho \'{"version":"0.9.0","features":["issue","ready-check"],"providers":{"issues":"github"}}\'\n',
+      '#!/bin/sh\necho \'{"version":"0.9.0","features":{"issue":true,"ready-check":true},"providers":{"issues":"github"}}\'\n',
     );
     chmodSync(mock, 0o755);
 

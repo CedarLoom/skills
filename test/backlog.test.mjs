@@ -210,7 +210,7 @@ test('detectMode returns standalone without cedarloom and cedarloom mode when ca
 
   withTempDir('backlog-mode-', (bin) => {
     const fakeCli = join(bin, 'cedarloom');
-    writeFileSync(fakeCli, '#!/bin/sh\necho \'{"version":"0.42.0","features":["backlog"],"providers":{"issues":"github"}}\'\n');
+    writeFileSync(fakeCli, '#!/bin/sh\necho \'{"version":"0.42.0","features":{"backlog":true},"providers":{"issues":"github"}}\'\n');
     chmodSync(fakeCli, 0o755);
     const detected = detectMode({ pathEnv: bin });
     assert.equal(detected.mode, 'cedarloom');
