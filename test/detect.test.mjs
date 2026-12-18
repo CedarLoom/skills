@@ -104,10 +104,21 @@ test('a refused capabilities output prints one stderr line with the reason and r
   for (const [body, stderr] of cases) assert.deepEqual(detectInChild(body), { status: 0, stdout: 'null\n', stderr }, body);
 });
 
+test('outputs of contract majors 2 and 3 are read', () => {
+  for (const major of [2, 3]) {
+    const body = `printf '{"active":true,"version":"0.50.0","features":{"rules":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow"],"githubHost":"github.com","contract":{"major":${major},"minor":0}}'`;
+    assert.deepEqual(detectInChild(body), {
+      status: 0,
+      stdout: `{"active":true,"version":"0.50.0","features":["rules"],"providers":{"issues":"github"},"skills":["workflow"],"githubHost":"github.com","contract":{"major":${major},"minor":0}}\n`,
+      stderr: '',
+    }, `major ${major}`);
+  }
+});
+
 test('an output of a newer contract major is refused with that reason', () => {
-  assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":2,"minor":0},"features":{}}'`), {
+  assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":4,"minor":0},"features":{}}'`), {
     status: 0,
     stdout: 'null\n',
-    stderr: refused('contract major 2 is newer than 1, the one these skills read'),
+    stderr: refused('contract major 4 is newer than 3, the one these skills read'),
   });
 });
