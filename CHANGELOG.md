@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/CedarLoom/skills/compare/v0.6.1...v0.6.2) (2026-12-18)
+
+
+### Bug fixes
+
+* **detect:** read cedarloom capabilities of contract majors 2 and 3 ([#58](https://github.com/CedarLoom/skills/issues/58)) ([72f7dc6](https://github.com/CedarLoom/skills/commit/72f7dc6391f0e38fb036a4d37a65637d18355f01))
+
 ## [0.6.1](https://github.com/CedarLoom/skills/compare/v0.6.0...v0.6.1) (2026-12-18)
 
 
