@@ -104,7 +104,7 @@ export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilit
   if (result.error || result.status !== 0 || typeof result.stdout !== 'string') return null;
   const parsed = parseCapabilities(result.stdout);
   if ('refused' in parsed) {
-    process.stderr.write(`cedarloom capabilities --json refused (${parsed.refused}): running without CedarLoom\n`);
+    process.stderr.write(`cedarloom capabilities --json: output refused (${parsed.refused}), running without CedarLoom\n`);
     return null;
   }
   return parsed.capabilities;

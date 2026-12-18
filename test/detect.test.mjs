@@ -56,28 +56,6 @@ test('detectCedarLoom parses valid cedarloom capabilities --json output', () => 
   }
 });
 
-test('detectCedarLoom returns null on non-zero exit, invalid JSON, or invalid schema', () => {
-  const cases = [
-    ['non-zero exit', 'exit 1'],
-    ['invalid json', 'printf "{broken"'],
-    ['missing version', 'printf \'{"features":{"workflow":true}}\''],
-    ['empty version', 'printf \'{"version":"   ","features":{}}\''],
-    ['features as a list', 'printf \'{"version":"0.1.0","features":["workflow"]}\''],
-    ['a feature switch that is no boolean', 'printf \'{"version":"0.1.0","features":{"workflow":"on"}}\''],
-    ['non-object providers', 'printf \'{"version":"0.1.0","providers":[]}\''],
-  ];
-  for (const [label, script] of cases) {
-    const dir = mkdtempSync(join(tmpdir(), 'skills-detect-bad-'));
-    try {
-      const { binDir } = writeMockBinary(dir, script);
-      const caps = detectCedarLoom({ pathEnv: binDir, env: { PATH: binDir } });
-      assert.equal(caps, null, `expected null for ${label}`);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-});
-
 test('detectCedarLoom ignores non-executable cedarloom and handles timeouts cleanly', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-detect-edge-'));
   try {
@@ -94,11 +72,11 @@ test('detectCedarLoom ignores non-executable cedarloom and handles timeouts clea
   }
 });
 
-// Runs the detector in a child process against a mock CLI that prints output, and returns what the child printed.
-function detectInChild(output) {
+// Runs the detector in a child process against a mock CLI with body, and returns what the child printed.
+function detectInChild(body) {
   const dir = mkdtempSync(join(tmpdir(), 'skills-detect-child-'));
   try {
-    const { binDir } = writeMockBinary(dir, `printf '%s' '${output}'`);
+    const { binDir } = writeMockBinary(dir, body);
     const detect = pathToFileURL(join(import.meta.dirname, '..', 'lib', 'detect.mts')).href;
     const script = `const { detectCedarLoom } = await import(${JSON.stringify(detect)}); console.log(JSON.stringify(detectCedarLoom({ env: { PATH: ${JSON.stringify(binDir)} } })));`;
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
@@ -108,15 +86,28 @@ function detectInChild(output) {
   }
 }
 
+const refused = (reason) => `cedarloom capabilities --json: output refused (${reason}), running without CedarLoom\n`;
+
 test('a refused capabilities output prints one stderr line with the reason and runs standalone', () => {
-  const result = detectInChild('{"version":"0.1.0","features":["workflow"]}');
-  assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'null\n');
-  assert.equal(result.stderr, 'cedarloom capabilities --json refused (features is not an object of booleans): running without CedarLoom\n');
+  const cases = [
+    ['exit 1', ''],
+    ["printf '{broken'", refused('not JSON')],
+    ["printf '[]'", refused('not a JSON object')],
+    [`printf '{"version":"0.1.0","contract":{"major":"1"}}'`, refused('contract has no whole major')],
+    [`printf '{"features":{"workflow":true}}'`, refused('version is missing or empty')],
+    [`printf '{"version":"   ","features":{}}'`, refused('version is missing or empty')],
+    [`printf '{"version":"0.1.0","features":["workflow"]}'`, refused('features is not an object of booleans')],
+    [`printf '{"version":"0.1.0","features":{"workflow":"on"}}'`, refused('features is not an object of booleans')],
+    [`printf '{"version":"0.1.0","providers":[]}'`, refused('providers is not an object')],
+    [`printf '{"version":"0.1.0","skills":[1]}'`, refused('skills is not a list of strings')],
+  ];
+  for (const [body, stderr] of cases) assert.deepEqual(detectInChild(body), { status: 0, stdout: 'null\n', stderr }, body);
 });
 
 test('an output of a newer contract major is refused with that reason', () => {
-  const result = detectInChild('{"version":"9.0.0","contract":{"major":2,"minor":0},"features":{}}');
-  assert.equal(result.stdout, 'null\n');
-  assert.equal(result.stderr, 'cedarloom capabilities --json refused (contract major 2 is newer than 1, the one these skills read): running without CedarLoom\n');
+  assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":2,"minor":0},"features":{}}'`), {
+    status: 0,
+    stdout: 'null\n',
+    stderr: refused('contract major 2 is newer than 1, the one these skills read'),
+  });
 });
