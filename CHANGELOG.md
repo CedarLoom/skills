@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/CedarLoom/skills/compare/v0.6.2...v0.6.3) (2026-12-18)
+
+
+### Documentation
+
+* write down the CI deviations from the shared checklist ([#62](https://github.com/CedarLoom/skills/issues/62)) ([877fca7](https://github.com/CedarLoom/skills/commit/877fca7a9431f4f9da4bd2c08cd7b4a588d5015a))
+
 ## [0.6.2](https://github.com/CedarLoom/skills/compare/v0.6.1...v0.6.2) (2026-12-18)
 
 
