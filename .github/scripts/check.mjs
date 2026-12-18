@@ -111,7 +111,7 @@ const selected = values.imports
 
 let failed = false;
 for (const group of selected) {
-  if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in checks.yml');
+  if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in ci.yml');
   for (const [name, commands] of GROUPS[group]) {
     const start = Date.now();
     const { ok, text } = run(commands, join(tmp, 'out'));

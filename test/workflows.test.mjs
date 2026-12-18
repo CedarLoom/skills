@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const workflow = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
-const prTitle = workflow('pr-title.yml');
+const ci = workflow('ci.yml');
 const release = workflow('release.yml');
 
 function runBlock(text, name) {
@@ -23,9 +23,8 @@ function runBlock(text, name) {
   return body.join('\n');
 }
 
-test('pr-title.yml defines exact job name `conventional / pr-title` and rejects em dash and emoji', () => {
-  assert.match(prTitle, /^ {4}name: conventional \/ pr-title$/m);
-  const pattern = new RegExp(prTitle.match(/^ +subjectPattern: (.+)$/m)[1]);
+test('ci.yml passes the title pattern to the shared gates and rejects em dash and emoji', () => {
+  const pattern = new RegExp(ci.match(/^ +pr-title-subject-pattern: (.+)$/m)[1]);
   assert.ok(pattern.test('scaffold CedarLoom/skills manifests'));
   assert.ok(!pattern.test('a \u2014 b'));
   assert.ok(!pattern.test('ship it \u{1F680}'));
