@@ -8,6 +8,9 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      workflows:
+        patterns: ['LandinHaus/workflows*']
+        update-types: [minor, patch]
       actions:
         patterns: ['*']
         update-types: [minor, patch]
