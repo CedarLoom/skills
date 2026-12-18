@@ -5,7 +5,7 @@ Load this reference only when `mishap.mts mode --json` reports `"mode": "cedarlo
 ## Measures
 
 1. Run `cedarloom measures --json --since 14d --by week` for the task measures of each UTC week from Monday in the last 14 days, as a JSON array; the first and last week are cut to the window. On a nonzero exit, report its message and continue with [Mishaps](../SKILL.md#3-mishaps).
-2. Show the weeks side by side, `tokensPerMerge` first. Name the days of a week the window cuts, and show a week with `runs.tasks` 0 as no runs, not as measures of 0. Note `runs.tokensUnread` jobs missing from token totals.
+2. Show the weeks side by side, `tokensPerMerge` first. Name the days of a week the window cuts from `window.since` and `window.until`. Show a week with `runs.tasks` 0 as no runs, not as measures of 0. Note `runs.tokensUnread` jobs missing from token totals.
 3. Propose at most three changes, each one line: the change and where it goes, the measure it should move, how many runs show the problem, and confidence. Each measure uses its own run count:
    - `merges`: per-merge measures, `medianHours.claimToPr` and `claimToMerge`
    - `runs.withOwner`: `prToOwner` and `ownerToMerge`
