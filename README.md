@@ -2,7 +2,7 @@
 
 [![Sponsor](https://img.shields.io/badge/Sponsor-eikelandin-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/eikelandin)
 
-Portable agent skills for Claude Code, Codex, Antigravity, GitHub Copilot CLI, and OpenCode.
+Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit and maintain.
 
 Every skill runs standalone with Node.js built-ins and zero external runtime dependencies. When the `cedarloom` CLI is installed on `PATH`, skills detect its active capabilities and unlock optional CedarLoom integrations.
 
@@ -15,6 +15,20 @@ One plugin, `cedarloom-skills`, carries every skill and the kaizen mishap hook.
 - **Antigravity:** `agy plugin install https://github.com/CedarLoom/skills/tree/stable`
 - **GitHub Copilot CLI:** `copilot plugin marketplace add CedarLoom/skills && copilot plugin install cedarloom-skills@cedarloom-skills`
 - **OpenCode / Node.js:** `npm install @cedarloom/skills`, then add its `skills` folder to `skills` in `opencode.json` ([OpenCode skills](https://opencode.ai/docs/skills)); with CedarLoom, the `cedarloom` plugin registers them.
+
+## Skills
+
+| Skill | What it does |
+| --- | --- |
+| `research` | Researches a question or items, citing a source and a confidence per claim. |
+| `scout` | Reports upstream changes in a repository's tools and dependencies. |
+| `kaizen` | Summarizes recent local session history, ranks mishap log causes and proposes improvements for the user to decide. On Claude Code, Codex and Antigravity, a SessionStart hook tells each session how to record mishaps. |
+| `refine` | Refines one ticket into a ready spec with Goal, Done when checks, risk class, size S or M, and split blocked-by edges across gh, glab, tea, fj, az, acli or pasted text. |
+| `spec` | Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. |
+| `shape` | Plans and refines one or more goals using composable checklist templates, then renders settled decisions and open questions in one bulk text. |
+| `backlog` | Cleans up an issue backlog on evidence across gh, glab, tea, fj, az, acli or pasted exports: verifies issues against code and releases, maps duplicates and dependencies, refines specs and applies approved changes. |
+| `audit` | Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. |
+| `maintain` | Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs drift, resuming from a coverage ledger. It starts on a clean working tree. |
 
 ## Use
 
@@ -44,6 +58,8 @@ The repository root is the plugin: each skill is a real folder in `skills/<name>
 - `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`).
 - `lib/help.mts`: standard `--help` usage output from a script's leading comment block.
 - `lib/detect.mts`: fast `cedarloom` autodetection via `PATH` lookup and `cedarloom capabilities --json` with a short timeout and standalone `null` fallback.
+
+The root entry also exports `packageRoot` and `skillsDir`, the installed package's folder and its `skills` folder, and `skillPath`, `referencePath` and `riskClassesReferencePath`, which resolve a skill folder or reference file in it. `@cedarloom/skills/skills/*` exposes each skill's files, and `@cedarloom/skills/references/risk-classes.md` is the risk classes reference of `spec`.
 
 ## Requirements
 
