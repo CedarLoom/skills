@@ -1,0 +1,10 @@
+# The release-please changelog holds commit hashes, which are not words.
+[files]
+extend-exclude = ["CHANGELOG.md"]
+
+# `ba` is a regex fragment (ba)?sh, `titel` a misspelling the shape tests feed on purpose, and `alikes` the end of
+# "look-alikes".
+[default.extend-words]
+ba = "ba"
+titel = "titel"
+alikes = "alikes"
