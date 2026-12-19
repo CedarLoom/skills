@@ -75,7 +75,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       body: VALID_SPEC,
       ok: true,
       size: 'M',
-      needsSplit: false,
       doneCount: 2,
       problems: [],
       warnings: [],
@@ -85,7 +84,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       body: FORM_SPEC,
       ok: true,
       size: 'S',
-      needsSplit: false,
       doneCount: 1,
       problems: [],
       warnings: [],
@@ -95,7 +93,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       body: VALID_SPEC.replace(/\*\*Goal:\*\*[^\n]+/, ''),
       ok: false,
       size: 'M',
-      needsSplit: false,
       doneCount: 2,
       problems: ['goal: missing Goal line (`**Goal:** ...`) or `## Goal` section'],
       warnings: [],
@@ -111,19 +108,17 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       ].join('\n'),
       ok: false,
       size: 'S',
-      needsSplit: false,
       doneCount: 1,
       problems: ['done[0]: no Check: with the command in a code span'],
       warnings: [],
     },
     {
-      name: 'Size L requires split',
-      body: VALID_SPEC.replace('**Size:** M', '**Size:** L'),
+      name: 'Size XL is not a size',
+      body: VALID_SPEC.replace('**Size:** M', '**Size:** XL'),
       ok: false,
-      size: 'L',
-      needsSplit: true,
+      size: 'XL',
       doneCount: 2,
-      problems: ['size: L is too large for one ready ticket: propose a split and run it in split mode, /refine split <ticket>'],
+      problems: ['size: XL, not S, M, L'],
       warnings: [],
     },
     {
@@ -131,7 +126,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       body: VALID_SPEC.replace(/\*\*Risk:\*\*[^\n]+\n\n/, ''),
       ok: true,
       size: 'M',
-      needsSplit: false,
       doneCount: 2,
       problems: [],
       warnings: ['risk: no Risk line (recommended: routine, elevated or critical with reason)'],
@@ -148,7 +142,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       ].join('\n'),
       ok: true,
       size: 'S',
-      needsSplit: false,
       doneCount: 1,
       problems: [],
       warnings: [],
@@ -166,7 +159,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       ].join('\n'),
       ok: false,
       size: 'S',
-      needsSplit: false,
       doneCount: 1,
       problems: [
         'starts after: not-a-date, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
@@ -182,7 +174,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       body: ADJACENT_HASH_SPEC,
       ok: false,
       size: 'S',
-      needsSplit: false,
       doneCount: 1,
       problems: ['body: /34#56 names no repository (write owner/repo#number or a URL)'],
       warnings: [],
@@ -192,7 +183,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       body: DOUBLE_BARE_HASH_SPEC,
       ok: false,
       size: 'S',
-      needsSplit: false,
       doneCount: 1,
       problems: [
         'body: #1 names no repository (write owner/repo#number or a URL)',
@@ -213,7 +203,6 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       const res = check(c.body);
       assert.equal(res.ok, c.ok, `${label}: ${c.name} ok`);
       assert.equal(res.size, c.size, `${label}: ${c.name} size`);
-      assert.equal(res.needsSplit, c.needsSplit, `${label}: ${c.name} needsSplit`);
       assert.equal(res.doneCount, c.doneCount, `${label}: ${c.name} doneCount`);
       assert.deepEqual(res.problems, c.problems, `${label}: ${c.name} problems`);
       assert.deepEqual(res.warnings, c.warnings, `${label}: ${c.name} warnings`);
@@ -229,7 +218,7 @@ test('backlog and refine ready-check CLI commands give identical verdicts and ex
     const sizeLFile = join(dir, 'size-l.md');
     const adjacentFile = join(dir, 'adjacent.md');
     writeFileSync(validFile, VALID_SPEC);
-    writeFileSync(sizeLFile, VALID_SPEC.replace('**Size:** M', '**Size:** L'));
+    writeFileSync(sizeLFile, VALID_SPEC.replace('**Size:** M', '**Size:** XL'));
     writeFileSync(adjacentFile, ADJACENT_HASH_SPEC);
 
     for (const [name, script] of [['backlog', BACKLOG_SCRIPT], ['refine', REFINE_SCRIPT]]) {
@@ -248,8 +237,7 @@ test('backlog and refine ready-check CLI commands give identical verdicts and ex
       assert.equal(failSizeL.status, 1, `${name} size L exit`);
       const parsedL = JSON.parse(failSizeL.stdout);
       assert.equal(parsedL.ok, false, `${name} size L ok`);
-      assert.equal(parsedL.needsSplit, true, `${name} size L needsSplit`);
-      assert.deepEqual(parsedL.problems, ['size: L is too large for one ready ticket: propose a split and run it in split mode, /refine split <ticket>']);
+      assert.deepEqual(parsedL.problems, ['size: XL, not S, M, L']);
 
       const failAdjacent = runCli(script, ['ready-check', adjacentFile, '--json'], dir);
       assert.equal(failAdjacent.status, 1, `${name} adjacent hash exit`);
