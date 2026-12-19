@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/CedarLoom/skills/compare/v0.6.3...v0.7.0) (2026-12-19)
+
+
+### Features
+
+* **refine:** tickets aim for one pull request, and splitting is its own refine split mode ([#67](https://github.com/CedarLoom/skills/issues/67)) ([052f740](https://github.com/CedarLoom/skills/commit/052f740f051192f03c6b5cb328251b62160b02dc))
+
 ## [0.6.3](https://github.com/CedarLoom/skills/compare/v0.6.2...v0.6.3) (2026-12-18)
 
 
