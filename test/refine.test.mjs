@@ -131,13 +131,13 @@ test('readyCheck flags missing Check:, more than 6 Done when items, Size L split
   const r3 = readyCheck(sizeL);
   assert.equal(r3.ok, false);
   assert.equal(r3.needsSplit, true);
-  assert.ok(r3.problems.some((p) => p.includes('size: L is too large for one ready ticket: propose a split and run it in refine split')));
+  assert.ok(r3.problems.some((p) => p.includes('size: L is too large for one ready ticket: propose a split and run it in split mode, /refine split <ticket>')));
 
   const sizeLWithReason = VALID_SPEC.replace('**Size:** M', '**Size:** L (spans three subsystems)');
   const r3b = readyCheck(sizeLWithReason);
   assert.equal(r3b.ok, false);
   assert.equal(r3b.needsSplit, true);
-  assert.ok(r3b.problems.some((p) => p.includes('is too large for one ready ticket: propose a split and run it in refine split')));
+  assert.ok(r3b.problems.some((p) => p.includes('is too large for one ready ticket: propose a split and run it in split mode, /refine split <ticket>')));
 
   const sizeXL = VALID_SPEC.replace('**Size:** M', '**Size:** XL');
   const r3c = readyCheck(sizeXL);

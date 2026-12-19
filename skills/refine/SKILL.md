@@ -8,7 +8,7 @@ metadata:
 
 # Refine
 
-Refines a single ticket into an implementation-ready spec and edits nothing in the repository. A ticket is as large as one coherent pull request allows (size M); `refine` never splits one on its own: splitting is its own mode, `split`, which the user or a flow step calls ([references/split.md](references/split.md)). `refine` below is `node <skill folder>/scripts/refine.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`).
+Refines a single ticket into an implementation-ready spec and edits nothing in the repository. A ticket is as large as one coherent pull request allows (size M); `refine` never splits one on its own: splitting is its own mode, `split` (`/refine split <ticket>`), which the user or a flow step calls; read [references/split.md](references/split.md) then. `refine` below is `node <skill folder>/scripts/refine.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`).
 
 No ticket given: ask for a URL, reference (`owner/repo#n`, `group/project#n`, `AB#n`, `KEY-n`), or pasted ticket text; in a non-interactive session, stop and state it is missing.
 
@@ -26,7 +26,7 @@ When CedarLoom is active (`CedarLoom: active` in session context, `CEDARLOOM_ACT
 ## Workflow
 
 1. **Identify tracker and mode.** Run `refine mode --json` to detect CedarLoom and available CLIs. For a URL or reference, run `refine tracker <ref> --action view --json` (or inspect [references/trackers.md](references/trackers.md)) to pick the matching standalone CLI (`gh`, `glab`, `tea`, `fj`, `az`, `acli`, or pasted text).
-2. **Read context (read-only).** Read the ticket, its comments, labels, and existing blockers through the tracker CLI (or read the pasted text directly). List the open issues in the same area through the tracker CLI. Inspect `AGENTS.md`, relevant source files, tests, and docs in the checkout so every check and scope boundary rests on codebase facts. When an open issue would touch the same files or the same feature, propose folding the two into one ticket (name which one stays and which closes) in the preview instead of writing a second ticket.
+2. **Read context (read-only).** Read the ticket, its comments, labels, and existing blockers through the tracker CLI (or read the pasted text directly). List the open issues in the same area through the tracker CLI. Inspect `AGENTS.md`, relevant source files, tests, and docs in the checkout so every check and scope boundary rests on codebase facts. When an open issue would touch the same files or the same feature, propose folding the two into one ticket (name which one stays) in the preview instead of writing a second ticket; the user carries out the fold. Pasted text has no tracker to list and skips this.
 3. **Settle open decisions.** Resolve what code and docs already answer. Ask every remaining decision that changes goal, scope, checks, or risk at once, as one bulk text by the `shape` skill in render-only mode (without it, in one message: a short summary, then each question numbered with its context in a line or two, the options and a recommended answer with its reason), and repeat until none is open. A question format given in the command goes to `shape` as its `--format` template. Use the interactive question tool only when the user asks for it. In non-interactive sessions, pick the safer reversible default and flag every assumption in the preview.
 4. **Draft the ready spec.** Write a concise body (at most 200 words, no open questions, no leftover `<!--` comments, and full `owner/repo#n` or URL references rather than bare `#n`):
    - `**Goal:**` the desired outcome in one to three sentences.
@@ -39,4 +39,4 @@ When CedarLoom is active (`CedarLoom: active` in session context, `CEDARLOOM_ACT
 5. **Run ready-check.** Write the draft to a temporary file outside the repository and run `refine ready-check <file>`. Fix every reported problem until it exits 0.
 6. **Preview and apply on approval.** Present the refined draft (for an `L` ticket, with its proposed split), any assumptions or defaults taken, and the exact write commands from `refine tracker <ref> --action <edit|create|block> --body-file <file>` (see [references/trackers.md](references/trackers.md)).
    - Pasted text: stop after showing the verified spec (and the proposed split if `L`).
-   - Tracker ticket: apply edits, folds and `blocked-by` links only after explicit user approval, passing bodies via file or stdin rather than shell interpolation. Re-read the updated ticket to confirm the write succeeded.
+   - Tracker ticket: apply edits and `blocked-by` links only after explicit user approval, passing bodies via file or stdin rather than shell interpolation. Re-read the updated ticket to confirm the write succeeded.

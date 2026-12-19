@@ -8,8 +8,8 @@ Write `.cedarloom/backlog/plan.json` (`ledger.md`, Plan): one action per tracker
 
 | Move | Actions |
 |---|---|
-| keep, ask the user | none: issue stays as is, question goes on a decision card |
-| edit, split, rewrite, link | `edit` (links as text in the body) or `comment` |
+| keep, ask the user, split | none: issue stays as is, question or proposed split (run by `/refine split <ticket>`) goes on a decision card |
+| edit, rewrite, link | `edit` (links as text in the body) or `comment` |
 | order, depends on | `blocked-by` on the waiting issue with `blocker`; `unblock: true` removes the relationship |
 | consolidate | `edit` on the canonical issue, then `close` with `reason: duplicate` and `duplicateOf` on each source |
 | close as completed | `close` with `completed` and evidence in `note` |

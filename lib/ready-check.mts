@@ -200,7 +200,7 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
   if (done.length < 1 || done.length > MAX_DONE_ITEMS) {
     problems.push(
       done.length > MAX_DONE_ITEMS
-        ? `done: ${done.length} items, not 1 to ${MAX_DONE_ITEMS} (report the ticket as L with a proposed split; the split runs in refine split)`
+        ? `done: ${done.length} items, not 1 to ${MAX_DONE_ITEMS} (report the ticket as L with a proposed split; the split runs in split mode, /refine split <ticket>)`
         : `done: ${done.length} items, not 1 to ${MAX_DONE_ITEMS}`,
     );
   }
@@ -214,14 +214,14 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
   });
 
   const givenSize = extractSize(text);
-  let needsSplit = false;
+  let needsSplit = done.length > MAX_DONE_ITEMS;
   if (givenSize === null) {
     problems.push('size: no Size line, expected S or M');
   } else if (/^X?L(?=$|[\s(:,-])/i.test(givenSize)) {
     needsSplit = true;
-    problems.push(`size: ${shown(givenSize)} is too large for one ready ticket: propose a split and run it in refine split`);
+    problems.push(`size: ${shown(givenSize)} is too large for one ready ticket: propose a split and run it in split mode, /refine split <ticket>`);
   } else if (!(VALID_SIZES as readonly string[]).includes(givenSize)) {
-    problems.push(`size: ${shown(givenSize)}, not ${VALID_SIZES.join(' or ')} (split larger work into several tickets)`);
+    problems.push(`size: ${shown(givenSize)}, not ${VALID_SIZES.join(' or ')} (report larger work as L with a proposed split)`);
   }
 
   const givenRisk = extractRisk(text);

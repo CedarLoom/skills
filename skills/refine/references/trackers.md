@@ -50,4 +50,4 @@ Always write drafted bodies to a temporary file outside the repository, validate
 ## Linear and Pasted Text
 
 - **Formats:** `https://linear.app/<workspace>/issue/KEY-123`, `--tracker pasted`, or raw pasted text.
-- Linear has no standard standalone CLI. Read the pasted ticket text directly, run `refine.mts ready-check <file>` on the drafted spec (and split drafts when `L`), and output the verified spec and `blocked-by` edges for the user to paste into Linear (or use CedarLoom's `cedarloom issue` bridge when CedarLoom is active).
+- Linear has no standard standalone CLI. Read the pasted ticket text directly, run `refine.mts ready-check <file>` on the drafted spec, and output the verified spec and `blocked-by` edges for the user to paste into Linear (or use CedarLoom's `cedarloom issue` bridge when CedarLoom is active).

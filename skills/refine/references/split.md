@@ -5,7 +5,7 @@
 1. Read the ticket and its context as in SKILL.md steps 1 and 2. A ticket that fits one pull request (size `S` or `M`) is not split: say so and stop.
 2. Cut it only along these lines:
    - **Independent deliverables:** a part that ships, reverts and is checked alone.
-   - **Risk class:** `critical` work keeps its own ticket, apart from routine or elevated work.
-   Parts that touch the same files stay one ticket, however many `Done when` items it holds (up to 6). Never cut below size `M` for such parts.
+   - **Risk class:** `critical` work keeps its own ticket, apart from routine or elevated work. This rule wins over the next one.
+   Never cut below size `M` where parts touch the same files: they stay one ticket, up to 6 `Done when` items. Where such a ticket would need more, cut along deliverables or report it to the user and stop.
 3. Draft each part as a ready spec by SKILL.md step 4, with its own `Risk` and `Size`, `blocked-by` edges where one part needs another, and `ready-check` each draft.
 4. Preview the parts and edges. Create them, and link the parent, only after explicit user approval, by the write commands of SKILL.md step 6; with CedarLoom active, `cedarloom issue split <ref> <file>... --chain --block-parent` creates the parts and wires the edges.
