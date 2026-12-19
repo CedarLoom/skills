@@ -7,5 +7,5 @@
    - **Independent deliverables:** a part that ships, reverts and is checked alone.
    - **Risk class:** `critical` work keeps its own ticket, apart from routine or elevated work. This rule wins over the next one.
    Parts that touch the same files, or cannot ship alone, stay one `L` ticket (up to 8 `Done when` items). Where such a ticket would pass 80 changed files (100 is the hard bound, generated screenshot baselines not counted), cut along deliverables or report it to the user and stop.
-3. Draft each part as a ready spec by SKILL.md step 4, with its own `Risk` and `Size`, `blocked-by` edges where one part needs another, and `ready-check` each draft.
+3. Draft each part as a ready spec by SKILL.md step 4, with its own `Risk` and `Size`: a part may itself be `L` when it is one coherent change; never force a part down to `S` or `M` and never split a part further just for its size. Each part keeps the rules of any ticket (`L` up to 8 `Done when` items, the batch limits above), `blocked-by` edges where one part needs another, and `ready-check` each draft.
 4. Preview the parts and edges. Create them, and link the parent, only after explicit user approval, by the write commands of SKILL.md step 6; with CedarLoom active, `cedarloom issue split <ref> <file>... --chain --block-parent` creates the parts and wires the edges.

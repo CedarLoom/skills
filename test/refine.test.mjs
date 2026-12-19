@@ -148,6 +148,12 @@ test('readyCheck flags missing Check:, more than 6 Done when items, Size L split
   assert.ok(r4.problems.some((p) => p.includes('goal: missing Goal')));
 });
 
+test('each part of a split passes readyCheck by its own size, an L part included', () => {
+  const part = (size, count) =>
+    ['**Goal:** Ship one part.', '**Done when:**', ...Array.from({ length: count }, (_, n) => `- Item ${n + 1}. Check: \`npm test\``), '**Risk:** routine (local)', `**Size:** ${size}`].join('\n');
+  for (const [size, count] of [['S', 2], ['L', 8]]) assert.equal(readyCheck(part(size, count)).ok, true, `${size} part`);
+});
+
 test('readyCheck enforces word cap, risk class values, hygiene rules and allowed ticket refs', () => {
   const overBudget = `${VALID_SPEC}\n\n${'word '.repeat(210)}`;
   const rBudget = readyCheck(overBudget);
