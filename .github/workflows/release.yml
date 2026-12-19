@@ -2,7 +2,8 @@ name: Release
 
 # Lockstep release-please workflow: keeps one release pull request open on main, creates the
 # GitHub Release on v<x.y.z>, pushes the plugin's `<plugin>--v<x.y.z>` tag, fast-forwards `stable`,
-# and publishes `@cedarloom/skills` to npm via OIDC trusted publishing.
+# publishes `@cedarloom/skills` to npm via OIDC trusted publishing, and then asks CedarLoom/cedarloom to move its skills pin
+# (its workflow Skills pin; its hourly schedule is the fallback).
 on:
   push:
     branches: [main]
@@ -147,3 +148,26 @@ jobs:
       - uses: LandinHaus/workflows/actions/finish-release@6fe14e791cbdc68042392a4b56dddb51f34a96ba # v0.10.0
         with:
           tag: v${{ needs.release.outputs.version }}
+
+  pin:
+    needs: [release, npm]
+    if: ${{ github.repository == 'CedarLoom/skills' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    # The release App's private key is a secret of this environment, which only main may deploy to.
+    environment: release
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: CedarLoom
+          repositories: cedarloom
+          permission-contents: write
+      - name: Ask cedarloom to move its skills pin
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: gh api repos/CedarLoom/cedarloom/dispatches -f event_type=skills-release -f "client_payload[version]=$VERSION"
