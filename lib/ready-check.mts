@@ -2,9 +2,11 @@
 
 export class BadInput extends Error {}
 
-export const VALID_SIZES = ['S', 'M'] as const;
+export const VALID_SIZES = ['S', 'M', 'L'] as const;
 export const RISK_LEVELS = ['routine', 'elevated', 'critical'] as const;
 export const DEFAULT_MAX_WORDS = 200;
+export const MAX_DONE_ITEMS = 6;
+export const MAX_DONE_ITEMS_L = 8;
 
 export type RiskLevel = (typeof RISK_LEVELS)[number];
 
@@ -20,7 +22,6 @@ export interface ReadyCheckResult {
   readonly doneCount: number;
   readonly checks: readonly string[];
   readonly size: string | null;
-  readonly needsSplit: boolean;
   readonly risk: { readonly level: RiskLevel; readonly raw: string } | null;
   readonly problems: readonly string[];
   readonly warnings: readonly string[];
@@ -194,14 +195,19 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
     problems.push('goal: missing Goal line (`**Goal:** ...`) or `## Goal` section');
   }
 
+  const givenSize = extractSize(text);
+  if (givenSize === null) {
+    problems.push(`size: no Size line, expected ${VALID_SIZES.join(', ')}`);
+  } else if (!(VALID_SIZES as readonly string[]).includes(givenSize)) {
+    problems.push(`size: ${shown(givenSize)}, not ${VALID_SIZES.join(', ')}`);
+  }
+
   const done = doneItems(text);
   const checks: string[] = [];
-  if (done.length < 1 || done.length > 4) {
-    problems.push(
-      done.length > 4
-        ? `done: ${done.length} items, not 1 to 4 (split larger work into smaller tickets)`
-        : `done: ${done.length} items, not 1 to 4`,
-    );
+  const maxDone = givenSize === 'L' ? MAX_DONE_ITEMS_L : MAX_DONE_ITEMS;
+  if (done.length < 1 || done.length > maxDone) {
+    const over = givenSize === 'L' ? 'cut along independent deliverables or risk classes' : `size L takes up to ${MAX_DONE_ITEMS_L}`;
+    problems.push(`done: ${done.length} items, not 1 to ${maxDone}${done.length > maxDone ? ` (${over})` : ''}`);
   }
   done.forEach((item, i) => {
     const match = CHECK.exec(item);
@@ -211,17 +217,6 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
       checks.push(match[1]);
     }
   });
-
-  const givenSize = extractSize(text);
-  let needsSplit = false;
-  if (givenSize === null) {
-    problems.push('size: no Size line, expected S or M');
-  } else if (/^X?L(?=$|[\s(:,-])/i.test(givenSize)) {
-    needsSplit = true;
-    problems.push(`size: ${shown(givenSize)} must be split into S or M tickets with explicit blocked-by edges`);
-  } else if (!(VALID_SIZES as readonly string[]).includes(givenSize)) {
-    problems.push(`size: ${shown(givenSize)}, not ${VALID_SIZES.join(' or ')} (split larger work into several tickets)`);
-  }
 
   const givenRisk = extractRisk(text);
   let risk: { readonly level: RiskLevel; readonly raw: string } | null = null;
@@ -279,7 +274,6 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
     doneCount: done.length,
     checks,
     size: givenSize,
-    needsSplit,
     risk,
     problems,
     warnings,

@@ -683,9 +683,8 @@ test('built-in ready-check validates specs and rejects Size L, missing Check:, e
   assert.equal(ok.size, 'M');
   assert.equal(ok.doneCount, 2);
 
-  const sizeL = readyCheck(VALID_SPEC.replace('**Size:** M', '**Size:** L'));
+  const sizeL = readyCheck(VALID_SPEC.replace('**Size:** M', '**Size:** XL'));
   assert.equal(sizeL.ok, false);
-  assert.equal(sizeL.needsSplit, true);
 
   const dirty = readyCheck([
     '**Goal:** Fix #12 \u2014 should we change the API?',
@@ -706,7 +705,7 @@ test('built-in ready-check validates specs and rejects Size L, missing Check:, e
     const good = join(dir, 'good.md');
     const bad = join(dir, 'bad.md');
     writeFileSync(good, VALID_SPEC);
-    writeFileSync(bad, VALID_SPEC.replace('**Size:** M', '**Size:** L'));
+    writeFileSync(bad, VALID_SPEC.replace('**Size:** M', '**Size:** XL'));
     const rGood = runCli(SCRIPT, ['ready-check', good, '--json'], { cwd: dir });
     assert.equal(rGood.status, 0, rGood.stderr);
     assert.equal(JSON.parse(rGood.stdout).ok, true);

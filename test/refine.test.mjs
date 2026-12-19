@@ -70,7 +70,6 @@ test('readyCheck accepts valid S and M specs (inline and form headings)', () => 
   assert.deepEqual(res.problems, []);
   assert.deepEqual(res.warnings, []);
   assert.equal(res.size, 'M');
-  assert.equal(res.needsSplit, false);
   assert.equal(res.doneCount, 2);
   assert.deepEqual(res.checks, ['node --test test/refine.test.mjs', 'node .github/scripts/check.mjs']);
   assert.deepEqual(res.risk, { level: 'elevated', raw: 'elevated (adds new plugin and updates host manifests)' });
@@ -95,7 +94,7 @@ test('readyCheck accepts valid S and M specs (inline and form headings)', () => 
   assert.equal(formRes.doneCount, 1);
 });
 
-test('readyCheck flags missing Check:, >4 Done when items, Size L split requirement, and missing Goal', () => {
+test('readyCheck flags missing Check:, more than 6 Done when items, Size L split requirement, and missing Goal', () => {
   const missingCheck = [
     '**Goal:** Ship parser fix.',
     '**Done when:**',
@@ -108,41 +107,51 @@ test('readyCheck flags missing Check:, >4 Done when items, Size L split requirem
   assert.ok(r1.problems.some((p) => p.includes('done[0]: no Check:')));
 
   const tooMany = [
-    '**Goal:** Ship five deliverables at once.',
+    '**Goal:** Ship seven deliverables at once.',
     '**Done when:**',
     '- Item 1. Check: `npm test`',
     '- Item 2. Check: `npm test`',
     '- Item 3. Check: `npm test`',
     '- Item 4. Check: `npm test`',
     '- Item 5. Check: `npm test`',
+    '- Item 6. Check: `npm test`',
+    '- Item 7. Check: `npm test`',
     '**Risk:** elevated (broad change)',
     '**Size:** M',
   ].join('\n');
   const r2 = readyCheck(tooMany);
   assert.equal(r2.ok, false);
-  assert.ok(r2.problems.some((p) => p.includes('done: 5 items, not 1 to 4')));
+  assert.ok(r2.problems.some((p) => p.includes('done: 7 items, not 1 to 6')));
+
+  const six = tooMany.replace('- Item 7. Check: `npm test`\n', '');
+  assert.equal(readyCheck(six).ok, true);
 
   const sizeL = VALID_SPEC.replace('**Size:** M', '**Size:** L');
-  const r3 = readyCheck(sizeL);
-  assert.equal(r3.ok, false);
-  assert.equal(r3.needsSplit, true);
-  assert.ok(r3.problems.some((p) => p.includes('size: L must be split into S or M tickets with explicit blocked-by edges')));
+  assert.equal(readyCheck(sizeL).ok, true);
+
+  const item = (n) => `- Item ${n}. Check: \`npm test\``;
+  const withItems = (count, size) =>
+    ['**Goal:** Ship a change.', '**Done when:**', ...Array.from({ length: count }, (_, n) => item(n + 1)), '**Risk:** routine (local)', `**Size:** ${size}`].join('\n');
+  assert.equal(readyCheck(withItems(8, 'L')).ok, true);
+  assert.ok(readyCheck(withItems(8, 'M')).problems.includes('done: 8 items, not 1 to 6 (size L takes up to 8)'));
+  assert.ok(readyCheck(withItems(9, 'L')).problems.includes('done: 9 items, not 1 to 8 (cut along independent deliverables or risk classes)'));
 
   const sizeLWithReason = VALID_SPEC.replace('**Size:** M', '**Size:** L (spans three subsystems)');
-  const r3b = readyCheck(sizeLWithReason);
-  assert.equal(r3b.ok, false);
-  assert.equal(r3b.needsSplit, true);
-  assert.ok(r3b.problems.some((p) => p.includes('must be split into S or M tickets with explicit blocked-by edges')));
+  assert.equal(readyCheck(sizeLWithReason).ok, false);
 
   const sizeXL = VALID_SPEC.replace('**Size:** M', '**Size:** XL');
-  const r3c = readyCheck(sizeXL);
-  assert.equal(r3c.ok, false);
-  assert.equal(r3c.needsSplit, true);
+  assert.equal(readyCheck(sizeXL).ok, false);
 
   const missingGoal = VALID_SPEC.replace(/\*\*Goal:\*\*[^\n]+/, '');
   const r4 = readyCheck(missingGoal);
   assert.equal(r4.ok, false);
   assert.ok(r4.problems.some((p) => p.includes('goal: missing Goal')));
+});
+
+test('each part of a split passes readyCheck by its own size, an L part included', () => {
+  const part = (size, count) =>
+    ['**Goal:** Ship one part.', '**Done when:**', ...Array.from({ length: count }, (_, n) => `- Item ${n + 1}. Check: \`npm test\``), '**Risk:** routine (local)', `**Size:** ${size}`].join('\n');
+  for (const [size, count] of [['S', 2], ['L', 8]]) assert.equal(readyCheck(part(size, count)).ok, true, `${size} part`);
 });
 
 test('readyCheck enforces word cap, risk class values, hygiene rules and allowed ticket refs', () => {
@@ -298,7 +307,7 @@ test('isolated copy of refine skill runs standalone without repository lib/ or c
     const validFile = join(dir, 'valid.md');
     const badFile = join(dir, 'bad.md');
     writeFileSync(validFile, VALID_SPEC);
-    writeFileSync(badFile, VALID_SPEC.replace('**Size:** M', '**Size:** L'));
+    writeFileSync(badFile, VALID_SPEC.replace('**Size:** M', '**Size:** XL'));
 
     const helpRes = runRefineCli(script, ['--help'], { cwd: dir, pathEnv: '' });
     assert.equal(helpRes.status, 0, helpRes.stderr);
@@ -314,7 +323,6 @@ test('isolated copy of refine skill runs standalone without repository lib/ or c
     assert.equal(failRes.status, 1, failRes.stderr);
     const failJson = JSON.parse(failRes.stdout);
     assert.equal(failJson.ok, false);
-    assert.equal(failJson.needsSplit, true);
 
     const trackerRes = runRefineCli(script, ['tracker', 'CedarLoom/skills#8', '--action', 'view', '--json'], { cwd: dir, pathEnv: '' });
     assert.equal(trackerRes.status, 0, trackerRes.stderr);
