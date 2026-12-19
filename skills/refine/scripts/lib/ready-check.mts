@@ -5,6 +5,7 @@ export class BadInput extends Error {}
 export const VALID_SIZES = ['S', 'M'] as const;
 export const RISK_LEVELS = ['routine', 'elevated', 'critical'] as const;
 export const DEFAULT_MAX_WORDS = 200;
+export const MAX_DONE_ITEMS = 6;
 
 export type RiskLevel = (typeof RISK_LEVELS)[number];
 
@@ -196,11 +197,11 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
 
   const done = doneItems(text);
   const checks: string[] = [];
-  if (done.length < 1 || done.length > 4) {
+  if (done.length < 1 || done.length > MAX_DONE_ITEMS) {
     problems.push(
-      done.length > 4
-        ? `done: ${done.length} items, not 1 to 4 (split larger work into smaller tickets)`
-        : `done: ${done.length} items, not 1 to 4`,
+      done.length > MAX_DONE_ITEMS
+        ? `done: ${done.length} items, not 1 to ${MAX_DONE_ITEMS} (report the ticket as L with a proposed split; the split runs in refine split)`
+        : `done: ${done.length} items, not 1 to ${MAX_DONE_ITEMS}`,
     );
   }
   done.forEach((item, i) => {
@@ -218,7 +219,7 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
     problems.push('size: no Size line, expected S or M');
   } else if (/^X?L(?=$|[\s(:,-])/i.test(givenSize)) {
     needsSplit = true;
-    problems.push(`size: ${shown(givenSize)} must be split into S or M tickets with explicit blocked-by edges`);
+    problems.push(`size: ${shown(givenSize)} is too large for one ready ticket: propose a split and run it in refine split`);
   } else if (!(VALID_SIZES as readonly string[]).includes(givenSize)) {
     problems.push(`size: ${shown(givenSize)}, not ${VALID_SIZES.join(' or ')} (split larger work into several tickets)`);
   }

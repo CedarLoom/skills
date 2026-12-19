@@ -8,7 +8,7 @@ When CedarLoom is active, use `cedarloom issue` instead of tracker-specific CLIs
 
 - **View:** `cedarloom issue view <ref> [--json]` reads the ticket, its comments, and its current blockers.
 - **Edit (after user approval):** `cedarloom issue edit <ref> [--title <text>] [--body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name>] [--json]`
-- **Split an `L` ticket (after user approval):** `cedarloom issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]` creates the split tickets from ready-checked draft files and wires `blocked-by` edges (`--chain` links each split ticket to the previous one; `--block-parent` marks the parent blocked by the split tickets).
+- **Split an `L` ticket (split mode only, after user approval):** `cedarloom issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]` creates the split tickets from ready-checked draft files and wires `blocked-by` edges (`--chain` links each split ticket to the previous one; `--block-parent` marks the parent blocked by the split tickets).
 - **Blocked-by edges (after user approval):** `cedarloom issue block <ref> <blocker> [--remove] [--json]` adds or removes a `blocked-by` edge (`<blocker>` is `<ref>` or a bare number in the same repository).
 
 ## Authoritative Ready Check (`cedarloom ready-check`)

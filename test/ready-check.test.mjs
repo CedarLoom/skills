@@ -123,7 +123,7 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       size: 'L',
       needsSplit: true,
       doneCount: 2,
-      problems: ['size: L must be split into S or M tickets with explicit blocked-by edges'],
+      problems: ['size: L is too large for one ready ticket: propose a split and run it in refine split'],
       warnings: [],
     },
     {
@@ -249,7 +249,7 @@ test('backlog and refine ready-check CLI commands give identical verdicts and ex
       const parsedL = JSON.parse(failSizeL.stdout);
       assert.equal(parsedL.ok, false, `${name} size L ok`);
       assert.equal(parsedL.needsSplit, true, `${name} size L needsSplit`);
-      assert.deepEqual(parsedL.problems, ['size: L must be split into S or M tickets with explicit blocked-by edges']);
+      assert.deepEqual(parsedL.problems, ['size: L is too large for one ready ticket: propose a split and run it in refine split']);
 
       const failAdjacent = runCli(script, ['ready-check', adjacentFile, '--json'], dir);
       assert.equal(failAdjacent.status, 1, `${name} adjacent hash exit`);

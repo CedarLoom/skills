@@ -95,7 +95,7 @@ test('readyCheck accepts valid S and M specs (inline and form headings)', () => 
   assert.equal(formRes.doneCount, 1);
 });
 
-test('readyCheck flags missing Check:, >4 Done when items, Size L split requirement, and missing Goal', () => {
+test('readyCheck flags missing Check:, more than 6 Done when items, Size L split requirement, and missing Goal', () => {
   const missingCheck = [
     '**Goal:** Ship parser fix.',
     '**Done when:**',
@@ -108,31 +108,36 @@ test('readyCheck flags missing Check:, >4 Done when items, Size L split requirem
   assert.ok(r1.problems.some((p) => p.includes('done[0]: no Check:')));
 
   const tooMany = [
-    '**Goal:** Ship five deliverables at once.',
+    '**Goal:** Ship seven deliverables at once.',
     '**Done when:**',
     '- Item 1. Check: `npm test`',
     '- Item 2. Check: `npm test`',
     '- Item 3. Check: `npm test`',
     '- Item 4. Check: `npm test`',
     '- Item 5. Check: `npm test`',
+    '- Item 6. Check: `npm test`',
+    '- Item 7. Check: `npm test`',
     '**Risk:** elevated (broad change)',
     '**Size:** M',
   ].join('\n');
   const r2 = readyCheck(tooMany);
   assert.equal(r2.ok, false);
-  assert.ok(r2.problems.some((p) => p.includes('done: 5 items, not 1 to 4')));
+  assert.ok(r2.problems.some((p) => p.includes('done: 7 items, not 1 to 6')));
+
+  const six = tooMany.replace('- Item 7. Check: `npm test`\n', '');
+  assert.equal(readyCheck(six).ok, true);
 
   const sizeL = VALID_SPEC.replace('**Size:** M', '**Size:** L');
   const r3 = readyCheck(sizeL);
   assert.equal(r3.ok, false);
   assert.equal(r3.needsSplit, true);
-  assert.ok(r3.problems.some((p) => p.includes('size: L must be split into S or M tickets with explicit blocked-by edges')));
+  assert.ok(r3.problems.some((p) => p.includes('size: L is too large for one ready ticket: propose a split and run it in refine split')));
 
   const sizeLWithReason = VALID_SPEC.replace('**Size:** M', '**Size:** L (spans three subsystems)');
   const r3b = readyCheck(sizeLWithReason);
   assert.equal(r3b.ok, false);
   assert.equal(r3b.needsSplit, true);
-  assert.ok(r3b.problems.some((p) => p.includes('must be split into S or M tickets with explicit blocked-by edges')));
+  assert.ok(r3b.problems.some((p) => p.includes('is too large for one ready ticket: propose a split and run it in refine split')));
 
   const sizeXL = VALID_SPEC.replace('**Size:** M', '**Size:** XL');
   const r3c = readyCheck(sizeXL);
