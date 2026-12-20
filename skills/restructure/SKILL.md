@@ -15,7 +15,7 @@ When the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLo
 
 ## Settings
 
-From $ARGUMENTS (Codex: the text after the skill name): the phase (`map`, `plan`, `file`, `build`; none means all four, stopping for approval after `plan`), an optional scope (a folder or package) and `--plan <file>`, the plan file (default: `restructure-plan.md` in the system's temporary folder; name its path in every report). `file` and `build` read the approved plan from it and stop when it is missing. Run on a clean working tree at the default branch's newest commit; note `git rev-parse HEAD`.
+From $ARGUMENTS (Codex: the text after the skill name): the phase (`map`, `plan`, `file`, `build`; none means all four, stopping for approval after `plan`), an optional scope (a folder or package) and `--plan <file>`, the plan file (default: `restructure-plan-<repository name>.md` in the system's temporary folder; name its path in every report). The plan file opens with the repository's origin URL and the commit it maps. `file` and `build` read the approved plan from it and stop when it is missing or names another repository. Run on a clean working tree at the default branch's newest commit; note `git rev-parse HEAD`.
 
 ## Map
 
@@ -42,7 +42,7 @@ The layers hold only while CI enforces them. The plan names the check, and the f
 
 - A committed rules file, run in the project's check command and in CI, that fails the build on a violation: with `dependency-cruiser`, one `forbidden` rule per layer (`from` the layer's paths, `to` the paths of every higher layer, `severity: error`) and `no-circular`; other stacks: the equivalent (`import-linter` layers in Python, crate boundaries in Rust).
 - A size check that fails on a source file over the limit, generated files left out.
-- Run both on the default branch first: list what they find, and let the moves fix it. A rule that passes with no move made checks nothing.
+- Run both on the default branch first. What they find there is the baseline (`dependency-cruiser`'s known-violations file, a list of files for the size check): the check fails only on a violation the baseline does not list, so the first move ships before the rest is fixed. Each issue removes the baseline entries it fixes; the last one leaves the baseline empty and deletes it. A rule that passes on the unchanged branch with no baseline checks nothing.
 
 ## File
 
@@ -61,7 +61,7 @@ One issue per coherent change, in build order, with Goal, Why (file and line), D
 - One branch and pull request per issue. An issue starts after the issues it waits for have merged; two issues run in parallel only when neither waits for the other and their changes touch no common file, judged again when the second branch starts.
 - A move is `git mv` plus import updates and nothing else, so review sees renames; the layer check and a package scaffold may join it (File, step 2). A split keeps each function's body. Behavior changes and renamed public names go in their own pull request.
 - Tests pass without changed expectations through every move; a test that must change shows a behavior change, which belongs in its own pull request.
-- After the last edit run the project's full check, then the layer check. Rebase onto the default branch before review: a moved file conflicts with every open pull request that edits it, so announce large moves and land them when few pull requests are open.
+- After the last edit, rebase onto the default branch, then run the project's full check and the layer check on the rebased branch, and report those results. A moved file conflicts with every open pull request that edits it: announce large moves and land them when few pull requests are open.
 
 ## Report
 
