@@ -13,6 +13,7 @@ Every skill runs standalone with Node.js built-ins and zero external runtime dep
 | `backlog` | Cleans up an issue backlog on evidence across gh, glab, tea, fj, az, acli or pasted exports: verifies issues against code and releases, maps duplicates and dependencies, refines specs and applies approved changes. |
 | `audit` | Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. |
 | `maintain` | Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs drift, resuming from a coverage ledger. It starts on a clean working tree. |
+| `restructure` | Restructures a codebase to a layered target: maps modules and import cycles with file and line evidence, writes the target layout, files the work as refined issues in build order and builds them as reviewable pull requests, moves before behavior changes. |
 
 ## Use
 
