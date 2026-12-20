@@ -1,10 +1,10 @@
 ---
 name: restructure
-description: "Restructures a codebase to a layered target: maps modules and import cycles with file and line evidence, writes the target layout, files the work as refined issues in build order and builds them as reviewable pull requests, moves before behavior changes. Use when asked to reorganize or modularize a repository."
+description: "Restructures a codebase to a layered target: maps modules and import cycles, writes the target layout, files the work as refined issues in build order and builds them as reviewable pull requests, moves before behavior changes. Use when asked to reorganize or modularize a repository."
 disable-model-invocation: true
-argument-hint: "[map | plan | file | build] [<path or package>]"
+argument-hint: "[map | plan | file | build] [<scope path>] [--plan <plan file>]"
 metadata:
-  writes: "Map and plan: one plan file outside the repository. File: issues in the project's tracker after approval. Build: one branch and pull request per issue."
+  writes: "Map and plan: the plan file, outside the repository. File: issues in the project's tracker after approval, and their numbers in the plan file. Build: one branch and pull request per issue."
 ---
 
 # Restructuring a codebase
@@ -15,44 +15,51 @@ When the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLo
 
 ## Settings
 
-From $ARGUMENTS (Codex: the text after the skill name): the phase (`map`, `plan`, `file`, `build`; none means all four, stopping for approval after `plan`) and an optional scope (a folder or package). Run on a clean working tree at the default branch's newest commit; note `git rev-parse HEAD`.
+From $ARGUMENTS (Codex: the text after the skill name): the phase (`map`, `plan`, `file`, `build`; none means all four, stopping for approval after `plan`), an optional scope (a folder or package) and `--plan <file>`, the plan file (default: `restructure-plan.md` in the system's temporary folder; name its path in every report). `file` and `build` read the approved plan from it and stop when it is missing. Run on a clean working tree at the default branch's newest commit; note `git rev-parse HEAD`.
 
 ## Map
 
 1. Components: packages, top folders by the build and import graph, entry points (hooks, scripts run by path, binaries), public contracts (exports, CLI, config and file formats, plugin manifests), generated and vendored content (listed, left out).
-2. Import graph between components with `dependency-cruiser` at the version the `maintain` skill's tools reference pins, when installed, else its newest release at least 3 days old; other stacks: the language's module listing. List every cycle with its path and the imports that make it (file and line).
+2. Import graph between components with `dependency-cruiser`, installed and run as the `maintain` skill's `references/tools.md` says (a scratch folder outside the repository, its pinned version, a rules file with `no-circular`; without a rules file it reports no cycle). Without the `maintain` skill: its newest release at least 3 days old, the same way. Other stacks: the language's module listing. List every cycle with its path and the imports that make it (file and line).
 3. Seams: files over a size limit (800 lines unless the project sets one), one fact kept in several places (lists, constants, enums), `if` chains on a vendor or kind name across modules, modules a higher layer imports only for a leaf helper.
 4. Constraints: the project's instruction files, decision records and CI checks that pin the layout; open pull requests that touch the files (a move rebases them).
 5. Known findings handed in: verify each on the current commit and give it a verdict (holds, changed, gone) with its evidence.
 
 ## Plan
 
-Write one plan file outside the repository, opening with a summary to accept or reject:
+Write the map and the plan to the plan file, opening with a summary to accept or reject:
 
 - **Layers**, lowest first, each with what it may import. A lower layer never imports a higher one. A leaf helper moves down to the lowest layer that uses it.
 - **Target** per file: the package or folder it moves to. One owner per fact: a registry for kinds and vendors replaces name comparisons.
 - **Reuse:** each piece of own code a pinned, widely used package or the standard library already does, with its license. Never copy package code into the repository.
-- **Check:** the rule that enforces the layers in CI (a `dependency-cruiser` forbidden rule per layer pair, or the stack's equivalent), and a size limit check.
 - **Decisions** the owner makes (a new build step, a changed install path, a public interface), each with a recommendation and confidence.
 
 Stop for approval of the plan before filing.
 
+## Layer check
+
+The layers hold only while CI enforces them. The plan names the check, and the first move's issue adds it:
+
+- A committed rules file, run in the project's check command and in CI, that fails the build on a violation: with `dependency-cruiser`, one `forbidden` rule per layer (`from` the layer's paths, `to` the paths of every higher layer, `severity: error`) and `no-circular`; other stacks: the equivalent (`import-linter` layers in Python, crate boundaries in Rust).
+- A size check that fails on a source file over the limit, generated files left out.
+- Run both on the default branch first: list what they find, and let the moves fix it. A rule that passes with no move made checks nothing.
+
 ## File
 
-One issue per coherent change, in build order, with Goal, Why (file and line), Done when items with a check command each, risk class and size (S, M or L; L when the parts cannot ship alone). No tiny tickets. Fold into an existing open issue where one fits; link related ones instead of duplicating them. Order:
+One issue per coherent change, in build order, with Goal, Why (file and line), Done when items with a check command each, risk class and size as the `refine` skill defines them (without it: S, M or L, L when the parts touch the same files or cannot ship alone). No tiny tickets. Fold into an existing open issue where one fits; link related ones instead of duplicating them. Each issue names the issues it waits for (the tracker's blocked-by link where it has one). Write each issue's number into the plan file. Order:
 
 1. The safety net: type checking and tests over every file the moves touch.
-2. Leaf moves that break cycles, together with the layer check that proves them.
+2. Leaf moves that break cycles, together with the layer check that proves them; a new package or build target the moves land in is scaffolded in the same issue, before the first move into it.
 3. Merges of a concept split across folders, behind one contract.
-4. Package or build changes.
+4. Package or build changes beyond that scaffold.
 5. Registries that replace scattered name checks.
 6. File splits along seams.
 7. Behavior changes and new capabilities last.
 
 ## Build
 
-- One branch and pull request per issue. Parallel only where the issues touch no common file.
-- A move is `git mv` plus import updates and nothing else, so review sees renames. A split keeps each function's body. Behavior changes, renamed public names and new checks go in their own pull request.
+- One branch and pull request per issue. An issue starts after the issues it waits for have merged; two issues run in parallel only when neither waits for the other and their changes touch no common file, judged again when the second branch starts.
+- A move is `git mv` plus import updates and nothing else, so review sees renames; the layer check and a package scaffold may join it (File, step 2). A split keeps each function's body. Behavior changes and renamed public names go in their own pull request.
 - Tests pass without changed expectations through every move; a test that must change shows a behavior change, which belongs in its own pull request.
 - After the last edit run the project's full check, then the layer check. Rebase onto the default branch before review: a moved file conflicts with every open pull request that edits it, so announce large moves and land them when few pull requests are open.
 
