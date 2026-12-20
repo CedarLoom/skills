@@ -39,9 +39,9 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
-// The newest major of the CLI's JSON contract (`contract` in `cedarloom capabilities --json`) these skills read: majors 1 to 3
-// keep the fields they read.
-const CONTRACT_MAJOR = 3;
+// The major of the CLI's JSON contract (`contract` in `cedarloom capabilities --json`) these skills read. test/detect.test.mjs
+// fails when the pinned @cedarloom/cli prints another major, so a CLI release that moves the contract is checked here first.
+export const CONTRACT_MAJOR = 6;
 
 type Parsed = { readonly capabilities: CedarLoomCapabilities } | { readonly refused: string };
 
@@ -57,7 +57,7 @@ function parseCapabilities(stdout: string): Parsed {
   if (contract !== undefined) {
     const major = isRecord(contract) ? contract['major'] : undefined;
     if (typeof major !== 'number' || !Number.isInteger(major)) return { refused: 'contract has no whole major' };
-    if (major > CONTRACT_MAJOR) return { refused: `contract major ${major} is newer than ${CONTRACT_MAJOR}, the one these skills read` };
+    if (major !== CONTRACT_MAJOR) return { refused: `contract major ${major} is not ${CONTRACT_MAJOR}, the one these skills read` };
   }
   const version = parsed['version'];
   if (typeof version !== 'string' || version.trim() === '') return { refused: 'version is missing or empty' };

@@ -61,6 +61,7 @@
     "prepack": "node .github/scripts/pack.mjs prepack"
   },
   "devDependencies": {
+    "@cedarloom/cli": "0.58.0",
     "@types/node": "22.20.8",
     "typescript": "7.0.2"
   }
