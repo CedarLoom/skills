@@ -27,11 +27,11 @@ Before planning a ready-label change on a watched repository:
 
 1. Run `cedarloom ready-check <body-file>` (or `cedarloom ready-check <body-file> --red-first` when the `Check:` commands in the draft are trusted, to confirm at least one check fails on `origin/HEAD`).
 2. Run the spec check with a read-only subagent on CedarLoom's `standard` grade (`core/models.json` or configured `grades`) and validate its JSON reply with `bl spec <reply file>`.
-3. After approved edits pass both checks and the user approves marking the issue ready, add the configured ready label (`readyIssues.label`, default `cl:ready`) with `cedarloom ready <owner/repo#n>` (or an approved `labels` action after the body edit completes).
+3. After approved edits pass both checks and the user approves marking the issue ready, add the configured ready label (`labels.ready`, `cl:ready-for-agent` by default) with `cedarloom ready <owner/repo#n>` (or an approved `labels` action after the body edit completes).
 
 ## CedarLoom Conventions, Risk Floors and Away Mode
 
-- **Plan issue exclusions:** Leave legacy automated plan issues labelled `cl:from-backlog`, `cl:from-maintain` or `cl:from-improve` out of backlog scope if present.
-- **Deferral label:** `defer` actions use `cl:deferred` (created by `cedarloom setup`), which the CedarLoom question queue skips. If an issue carries `readyIssues.label`, pair `defer` with a `labels` action removing it.
+- **Plan issue exclusions:** Leave automated plan issues labelled `cl:from-backlog`, `cl:from-maintain` or `cl:from-improve` out of backlog scope.
+- **Deferral label:** `defer` actions use `cl:deferred` (created by `cedarloom setup`), which the CedarLoom question queue skips. If an issue carries `labels.ready`, pair `defer` with a `labels` action removing it.
 - **Sensitive paths:** Check `sensitivePaths` in `cedarloom.json` when assigning `**Risk:**`. Any touched file at or under a `sensitivePaths` entry raises the risk floor to `critical`.
 - **Away mode:** While CedarLoom `away` mode is active and interactive questions are refused, ask no interactive questions and apply no tracker writes. Record local proposals via `cedarloom backlog propose` or leave the plan unapproved and report pending decisions.

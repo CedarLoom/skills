@@ -97,6 +97,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+      # The contract test reads the pinned @cedarloom/cli from node_modules; its bin stays off PATH.
+      - name: Install dev dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Unit tests without cedarloom on PATH
         run: node --test test/*.test.mjs
 
