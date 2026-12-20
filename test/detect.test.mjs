@@ -115,6 +115,14 @@ test('an output of contract major 6 is read', () => {
   }
 });
 
+test('an output of a lower contract major is refused with that reason', () => {
+  assert.deepEqual(detectInChild(`printf '{"version":"0.50.0","contract":{"major":5,"minor":0},"features":{}}'`), {
+    status: 0,
+    stdout: 'null\n',
+    stderr: refused('contract major 5 is not 6, the one these skills read'),
+  });
+});
+
 test('an output of another contract major is refused with that reason', () => {
   assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":7,"minor":0},"features":{}}'`), {
     status: 0,
