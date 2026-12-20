@@ -1,15 +1,15 @@
 ---
 name: maintain
-description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs drift, resuming from a coverage ledger. Use when asked, on a clean working tree; a run nobody can answer audits only."
+description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs, or a review of every file and feature. Use when asked, on a clean working tree; a pass nobody can answer audits only."
 disable-model-invocation: true
-argument-hint: "[full | incremental <categories, paths> | targeted <problem> | recurring | resume] [audit-only] [conservative | balanced | extensive] [once | <n> passes | converge]"
+argument-hint: "[full | incremental <categories, paths> | targeted <problem> | recurring | resume | review [<repositories>] [to <report folder>]] [audit-only] [conservative | balanced | extensive] [once | <n> passes | converge]"
 metadata:
-  writes: "Nothing until you approve the findings, apart from the project's local knowledge base (verdicts, coverage ledger, baseline) and the `.cedarloom/knowledge/` line in `.git/info/exclude` that keeps it local; then the commits of each approved change."
+  writes: "Nothing until you approve the findings, apart from the project's local knowledge base (verdicts, coverage ledger, baseline) and the `.cedarloom/knowledge/` line in `.git/info/exclude` that keeps it local; then the commits of each approved change. Review: only its report folder and temporary clones, outside the repositories."
 ---
 
 # Maintaining repositories
 
-Read only until the findings are approved. Start on a clean tree (`git status --porcelain` prints nothing; else stop and say so) and note `git rev-parse HEAD`. Read the project's local knowledge base first and write it back as [knowledge.md](references/knowledge.md) says.
+Read only until the findings are approved. Start on a clean tree (`git status --porcelain` prints nothing; else stop and say so) and note `git rev-parse HEAD`. Read the project's local knowledge base first and write it back as [knowledge.md](references/knowledge.md) says; `review` neither reads nor writes it.
 
 When the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLoom SessionStart line, or `cedarloom` on `PATH`), also read [cedarloom.md](references/cedarloom.md).
 
@@ -17,11 +17,11 @@ When the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLo
 
 From $ARGUMENTS (Codex: the text after the skill name):
 
-- **Mode.** `full`: every category over every component. `incremental`: only the categories, paths, pass count or budget named. `targeted <problem>` (slow tests, a heavy dependency, duplicated logic, memory use): reproduce or measure the problem first, then run the categories that bear on it. `recurring`: the components the knowledge base re-checks or lacks, every category, `conservative` unless named. `resume`: the work the ledger lists as left and the components it lacks. `audit-only`, alone (then `full`, budget `once`) or with a mode: no strategy; stop after the Report and the knowledge base write.
+- **Mode.** `full`: every category over every component. `incremental`: only the categories, paths, pass count or budget named. `targeted <problem>` (slow tests, a heavy dependency, duplicated logic, memory use): reproduce or measure the problem first, then run the categories that bear on it. `recurring`: the components the knowledge base re-checks or lacks, every category, `conservative` unless named. `resume`: the work the ledger lists as left and the components it lacks. `review`: a read-only, greenfield verdict on every file and every feature of the named repositories (this one when none is named), written as a Markdown report. It takes no other setting and runs the same when nobody can answer. Discovery step 1 applies; [review.md](references/review.md) replaces the Strategy and Budget settings and every section after Settings, except Discovery step 1. `audit-only`, alone (then `full`, budget `once`) or with a mode: no strategy; stop after the Report and the knowledge base write.
 - **Strategy.** `conservative`: removals the reference search proves unused, fixes of a shown defect, patch and minor updates. `balanced`: also refactors inside one module, merged tests, major updates. `extensive`: also changes across modules.
 - **Budget.** `once`, up to `<n>` passes, or `converge`.
 
-A setting missing: ask once for all of them, recommending `full`, `balanced`, `converge`. When nobody can answer (a scheduled or headless run, no question tool), run `audit-only` without asking: keep the named mode and scope, and fill the other missing settings with `once` and `conservative`; with no mode named, audit the full scope.
+A setting missing (none in `review`): ask once for all of them, recommending `full`, `balanced`, `converge`. When nobody can answer (a scheduled or headless run, no question tool), run `audit-only` without asking: keep the named mode and scope, and fill the other missing settings with `once` and `conservative`; with no mode named, audit the full scope.
 
 ## Categories
 
