@@ -15,7 +15,7 @@ When the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLo
 
 ## Settings
 
-From $ARGUMENTS (Codex: the text after the skill name): the phase (`map`, `plan`, `file`, `build`; none means all four, stopping for approval after `plan`), an optional scope (a folder or package) and `--plan <file>`, the plan file (default: `restructure-plan-<repository name>.md` in the system's temporary folder; name its path in every report). The plan file opens with the repository's origin URL and the commit it maps. `file` and `build` read the approved plan from it and stop when it is missing or names another repository. Run on a clean working tree at the default branch's newest commit; note `git rev-parse HEAD`.
+From $ARGUMENTS (Codex: the text after the skill name): the phase (`map`, `plan`, `file`, `build`; none means all four, stopping for approval after `plan`), an optional scope (a folder or package) and `--plan <file>`, the plan file (default: `restructure-plan-<origin owner>-<repository name>.md` in the system's temporary folder; name its path in every report). The plan file opens with the repository's origin URL and the commit it maps. `file` and `build` read the approved plan from it and stop when it is missing or names another repository. Run on a clean working tree at the default branch's newest commit; note `git rev-parse HEAD`.
 
 ## Map
 
@@ -38,18 +38,18 @@ Stop for approval of the plan before filing.
 
 ## Layer check
 
-The layers hold only while CI enforces them. The plan names the check, and the first move's issue adds it:
+The layers hold only while CI enforces them. The plan names the check; the first move's issue adds it, else the plan's first issue:
 
 - A committed rules file, run in the project's check command and in CI, that fails the build on a violation: with `dependency-cruiser`, one `forbidden` rule per layer (`from` the layer's paths, `to` the paths of every higher layer, `severity: error`) and `no-circular`; other stacks: the equivalent (`import-linter` layers in Python, crate boundaries in Rust).
 - A size check that fails on a source file over the limit, generated files left out.
-- Run both on the default branch first. What they find there is the baseline (`dependency-cruiser`'s known-violations file, a list of files for the size check): the check fails only on a violation the baseline does not list, so the first move ships before the rest is fixed. Each issue removes the baseline entries it fixes; the last one leaves the baseline empty and deletes it. A rule that passes on the unchanged branch with no baseline checks nothing.
+- Run both on the default branch first. What they find there is the baseline (`dependency-cruiser`'s known-violations file, a list of files for the size check): the check fails only on a violation the baseline does not list, so the first move ships before the rest is fixed. A move carries its files' baseline entries to their new paths. Each issue removes the baseline entries it fixes; the last one leaves the baseline empty and deletes it. Prove each rule fails: a scratch commit with one forbidden import and one oversized file must fail the check, then is dropped.
 
 ## File
 
 One issue per coherent change, in build order, with Goal, Why (file and line), Done when items with a check command each, risk class and size as the `refine` skill defines them (without it: S, M or L, L when the parts touch the same files or cannot ship alone). No tiny tickets. Fold into an existing open issue where one fits; link related ones instead of duplicating them. Each issue names the issues it waits for (the tracker's blocked-by link where it has one). Write each issue's number into the plan file. Order:
 
 1. The safety net: type checking and tests over every file the moves touch.
-2. Leaf moves that break cycles, together with the layer check that proves them; a new package or build target the moves land in is scaffolded in the same issue, before the first move into it.
+2. Leaf moves that break cycles, together with the layer check that proves them. Where moving a whole file keeps a cycle, the move extracts the leaf helper the other side imports into its own module, its body unchanged; a new package or build target the moves land in is scaffolded in the same issue, before the first move into it.
 3. Merges of a concept split across folders, behind one contract.
 4. Package or build changes beyond that scaffold.
 5. Registries that replace scattered name checks.
@@ -59,7 +59,7 @@ One issue per coherent change, in build order, with Goal, Why (file and line), D
 ## Build
 
 - One branch and pull request per issue. An issue starts after the issues it waits for have merged; two issues run in parallel only when neither waits for the other and their changes touch no common file, judged again when the second branch starts.
-- A move is `git mv` plus import updates and nothing else, so review sees renames; the layer check and a package scaffold may join it (File, step 2). A split keeps each function's body. Behavior changes and renamed public names go in their own pull request.
+- A move is `git mv` plus import updates and nothing else, so review sees renames, or a leaf helper extracted to break a cycle (File, step 2) with its body unchanged; the layer check and a package scaffold may join it (File, step 2). A split keeps each function's body. Behavior changes and renamed public names go in their own pull request.
 - Tests pass without changed expectations through every move; a test that must change shows a behavior change, which belongs in its own pull request.
 - After the last edit, rebase onto the default branch, then run the project's full check and the layer check on the rebased branch, and report those results. A moved file conflicts with every open pull request that edits it: announce large moves and land them when few pull requests are open.
 
