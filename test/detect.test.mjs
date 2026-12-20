@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { detectCedarLoom, findCedarLoom, hasFeature } from '../lib/detect.mts';
+import { CONTRACT_MAJOR, detectCedarLoom, findCedarLoom, hasFeature } from '../lib/detect.mts';
 
 function writeMockBinary(dir, body, mode = 0o755) {
   const binDir = join(dir, 'bin');
@@ -37,13 +37,13 @@ test('detectCedarLoom parses valid cedarloom capabilities --json output', () => 
   try {
     const { binDir, bin } = writeMockBinary(
       dir,
-      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","contract":{"major":1,"minor":4},"features":{"workflow":true,"measures":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow","away"]}\'; else exit 2; fi',
+      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","contract":{"major":6,"minor":0},"features":{"workflow":true,"measures":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow","away"]}\'; else exit 2; fi',
     );
     assert.equal(findCedarLoom(binDir), bin);
     const caps = detectCedarLoom({ pathEnv: binDir, env: { PATH: binDir } });
     assert.deepEqual(caps, {
       version: '0.42.0',
-      contract: { major: 1, minor: 4 },
+      contract: { major: 6, minor: 0 },
       features: ['workflow', 'measures'],
       providers: { issues: 'github' },
       skills: ['workflow', 'away'],
@@ -104,8 +104,8 @@ test('a refused capabilities output prints one stderr line with the reason and r
   for (const [body, stderr] of cases) assert.deepEqual(detectInChild(body), { status: 0, stdout: 'null\n', stderr }, body);
 });
 
-test('outputs of contract majors 2 and 3 are read', () => {
-  for (const major of [2, 3]) {
+test('an output of contract major 6 is read', () => {
+  for (const major of [6]) {
     const body = `printf '{"active":true,"version":"0.50.0","features":{"rules":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow"],"githubHost":"github.com","contract":{"major":${major},"minor":0}}'`;
     assert.deepEqual(detectInChild(body), {
       status: 0,
@@ -115,10 +115,23 @@ test('outputs of contract majors 2 and 3 are read', () => {
   }
 });
 
-test('an output of a newer contract major is refused with that reason', () => {
-  assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":4,"minor":0},"features":{}}'`), {
+test('an output of a lower contract major is refused with that reason', () => {
+  assert.deepEqual(detectInChild(`printf '{"version":"0.50.0","contract":{"major":5,"minor":0},"features":{}}'`), {
     status: 0,
     stdout: 'null\n',
-    stderr: refused('contract major 4 is newer than 3, the one these skills read'),
+    stderr: refused('contract major 5 is not 6, the one these skills read'),
   });
+});
+
+test('an output of another contract major is refused with that reason', () => {
+  assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":7,"minor":0},"features":{}}'`), {
+    status: 0,
+    stdout: 'null\n',
+    stderr: refused('contract major 7 is not 6, the one these skills read'),
+  });
+});
+
+test('the contract major these skills read is the one the pinned @cedarloom/cli prints', () => {
+  const file = new URL('../node_modules/@cedarloom/cli/contract/contract.json', import.meta.url);
+  assert.equal(CONTRACT_MAJOR, JSON.parse(readFileSync(file, 'utf8')).major, 'update the skills to the new contract (cli/contract/ in CedarLoom/cedarloom), then CONTRACT_MAJOR in lib/detect.mts');
 });
