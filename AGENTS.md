@@ -8,7 +8,7 @@ Run the repository check before pushing: `node .github/scripts/check.mjs`. CI al
 
 Run only the skill and library import boundary check: `node .github/scripts/check.mjs --imports`.
 
-Run unit tests (Node.js alone, no `cedarloom` on `PATH`): `node --test test/*.test.mjs`.
+Run unit tests (Node.js alone, no `cedarloom` on `PATH`; after `npm ci --ignore-scripts`, as the contract test reads the pinned `@cedarloom/cli` in `node_modules`): `node --test test/*.test.mjs`.
 
 Verify npm packaging (`dist/` build and `skills/`): `npm pack --dry-run`.
 

@@ -24,7 +24,7 @@ After approved edits pass `cedarloom ready-check` (and the user approves marking
 
 - `cedarloom ready <owner/repo#n>`
 
-It verifies the issue is open without `cl:session` or `cl:needs-human` in a watched repository where the default trigger `ready` is on, adds the configured ready label (`labels.ready`), and wakes the watcher.
+It verifies the issue is open without the session label (`labels.session`, `cl:session`) or the needs-human label (`labels.needsHuman`, `cl:needs-human`) in a watched repository where the default trigger `ready` is on, adds the configured ready label (`labels.ready`), and wakes the watcher.
 
 ## Risk Floors and Away Mode
 
