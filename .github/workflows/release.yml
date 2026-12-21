@@ -58,6 +58,7 @@ jobs:
       - name: Build the package tarball
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/package"
           npm pack --pack-destination "$RUNNER_TEMP/package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -145,7 +146,6 @@ jobs:
       group: ${{ github.workflow }}-npm-${{ github.sha }}
       cancel-in-progress: false
     permissions:
-      contents: read
       id-token: write
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
