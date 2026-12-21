@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.8.0](https://github.com/CedarLoom/skills/compare/v0.7.0...v0.8.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **kaizen:** mishap add takes --date and --once, and the package drops its JavaScript API ([#77](https://github.com/CedarLoom/skills/issues/77))
+
+### Features
+
+* **kaizen:** mishap add takes --date and --once, and the package drops its JavaScript API ([#77](https://github.com/CedarLoom/skills/issues/77)) ([bf1fdca](https://github.com/CedarLoom/skills/commit/bf1fdcad2431a2c3a6d005f4189b452a4108d4e5))
+* **maintain:** a review mode judges every file and feature of one or more repositories ([#72](https://github.com/CedarLoom/skills/issues/72)) ([01908b0](https://github.com/CedarLoom/skills/commit/01908b058c590536fcf48b23e4676e726be7daf6))
+* **package:** ship each skill script compiled to .mjs so a copy under node_modules runs in place ([#82](https://github.com/CedarLoom/skills/issues/82)) ([2ca8790](https://github.com/CedarLoom/skills/commit/2ca8790a5b6af9bdfcd56139cead1ee87a3463d2))
+* **restructure:** a skill plans and runs a codebase restructure to a layered target ([#71](https://github.com/CedarLoom/skills/issues/71)) ([39240f4](https://github.com/CedarLoom/skills/commit/39240f42fffb503fa966e0583d540a708659c97b))
+
+
+### Bug fixes
+
+* refuse a lower contract major in a test, and name labels by their settings ([#75](https://github.com/CedarLoom/skills/issues/75)) ([347a16b](https://github.com/CedarLoom/skills/commit/347a16b71c20b0ffac0c33d4ab6402f61b870a51))
+* the skills read JSON contract 6, a test fails when the pinned CLI prints another major, and the CedarLoom notes name current labels and keys ([#74](https://github.com/CedarLoom/skills/issues/74)) ([6de54be](https://github.com/CedarLoom/skills/commit/6de54be12fd4e9be1c81e7945a10cc5b2e678b65))
+
 ## [0.7.0](https://github.com/CedarLoom/skills/compare/v0.6.3...v0.7.0) (2026-12-19)
 
 
