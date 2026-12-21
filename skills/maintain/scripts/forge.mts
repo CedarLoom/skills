@@ -30,8 +30,28 @@ const BRANCH_RULES: readonly (readonly [string, string])[] = [
   ['required_linear_history', 'history stays one line, easy to read and to revert'],
   ['required_signatures', 'every commit shows who made it'],
 ];
-const DEPENDENCY_FILES = ['.github/dependabot.yml', '.github/dependabot.yaml', 'renovate.json', 'renovate.json5', '.github/renovate.json', '.github/renovate.json5', '.renovaterc', '.renovaterc.json'];
+const DEPENDABOT_FILES = ['.github/dependabot.yml', '.github/dependabot.yaml'];
+const RENOVATE_FILES = ['renovate.json', 'renovate.json5', '.github/renovate.json', '.github/renovate.json5', '.renovaterc', '.renovaterc.json'];
 const RELEASE_FILES = ['release-please-config.json', '.changeset/config.json'];
+const RELEASE_ACTION = /release-please-action|changesets\/action/;
+const PAGE = 100;
+
+// Every item of a paged list, or the first reply that failed. `pick` takes the list out of a page's body.
+export function readAll(read: Read, path: string, pick: (body: unknown) => unknown = (body) => body): { items: Json[] } | { failed: Reply } {
+  const items: Json[] = [];
+  for (let page = 1; ; page++) {
+    const reply = read(`${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`);
+    const list = reply.status === 200 ? pick(reply.body) : undefined;
+    if (!Array.isArray(list)) return { failed: reply };
+    items.push(...list.filter(isJson));
+    if (list.length < PAGE) return { items };
+  }
+}
+
+const decoded = (body: unknown): string => {
+  const content = field(body, 'content');
+  return typeof content === 'string' && field(body, 'encoding') === 'base64' ? Buffer.from(content, 'base64').toString('utf8') : '';
+};
 
 export function auditRepo(repo: string, read: Read): Finding[] {
   const out: Finding[] = [];
@@ -43,16 +63,30 @@ export function auditRepo(repo: string, read: Read): Finding[] {
   const branch = field(meta.body, 'default_branch');
   if (typeof branch !== 'string' || !branch) throw new Error(`${repo} has no default branch to audit`);
   const ref = branch.split('/').map(encodeURIComponent).join('/');
+  // A file's text, null when it does not exist, or the reply when the login cannot read it.
+  const file = (path: string): string | null | Reply => {
+    const reply = read(`repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`);
+    return reply.status === 200 ? decoded(reply.body) : reply.status === 404 ? null : reply;
+  };
+  const isReply = (value: unknown): value is Reply => isJson(value) && typeof value['status'] === 'number';
   const isPublic = field(meta.body, 'private') === false;
   const admin = field(meta.body, 'permissions', 'admin') === true;
+  const push = field(meta.body, 'permissions', 'push') === true;
 
-  const rules = read(`repos/${repo}/rules/branches/${ref}`);
-  if (rules.status !== 200 || !Array.isArray(rules.body)) unread('ruleset', rules);
+  const rules = readAll(read, `repos/${repo}/rules/branches/${ref}`);
+  if ('failed' in rules) unread('ruleset', rules.failed);
   else {
-    const all = rules.body.filter(isJson);
+    const all = rules.items;
     const types = new Set(all.map((rule) => String(rule['type'])));
     for (const [type, why] of BRANCH_RULES) {
       add(`ruleset.${type}`, types.has(type) ? 'ok' : 'change', types.has(type) ? `${branch}: ${type} is on` : `${branch}: add the rule ${type} to a ruleset, so ${why}`);
+    }
+    const tools = all.filter((rule) => rule['type'] === 'code_scanning').flatMap((rule) => {
+      const list = field(rule, 'parameters', 'code_scanning_tools');
+      return Array.isArray(list) ? list.map((tool) => field(tool, 'tool')) : [];
+    });
+    if (types.has('code_scanning') && !tools.includes('CodeQL')) {
+      add('ruleset.code_scanning.codeql', 'change', `${branch}: the code scanning rule gates on ${tools.join(', ') || 'no tool'}; add CodeQL, so its results gate the merge too`);
     }
     // Several rulesets can each hold a pull_request rule; GitHub enforces all of them, so one that requires resolved threads is enough.
     if (types.has('pull_request') && !all.some((rule) => rule['type'] === 'pull_request' && field(rule, 'parameters', 'required_review_thread_resolution') === true)) {
@@ -76,7 +110,7 @@ export function auditRepo(repo: string, read: Read): Finding[] {
     ['dependabot_security_updates', 'security updates open a pull request for a vulnerable dependency'],
   ] as const) {
     const status = field(security, key, 'status');
-    if (status === undefined) add(`security.${key}`, 'unread', 'shown to repository admins only, so not counted as set up');
+    if (status === undefined) add(`security.${key}`, 'unread', 'not shown to this login (admins only, and on private repositories some need a paid plan), so not counted as set up');
     else add(`security.${key}`, status === 'enabled' ? 'ok' : 'change', status === 'enabled' ? `${key} is on` : `turn on ${key}: ${text}`);
   }
   if (admin) {
@@ -100,37 +134,78 @@ export function auditRepo(repo: string, read: Read): Finding[] {
     else add('actions.fork-approval', field(forks.body, 'approval_policy') === 'all_external_contributors' ? 'ok' : 'change', field(forks.body, 'approval_policy') === 'all_external_contributors' ? 'every outside contributor\'s fork pull request waits for approval before workflows run' : 'require approval for workflows on every fork pull request from an outside contributor');
   }
 
-  const environments = read(`repos/${repo}/environments`);
-  if (environments.status !== 200) unread('environments', environments);
+  const environments = readAll(read, `repos/${repo}/environments`, (body) => field(body, 'environments'));
+  if ('failed' in environments) unread('environments', environments.failed);
   else {
-    const list = field(environments.body, 'environments');
-    const envs = (Array.isArray(list) ? list.filter(isJson) : []).sort((a, b) => (String(a['name']) < String(b['name']) ? -1 : 1));
-    for (const env of envs) {
-      const limited = field(env, 'deployment_branch_policy', 'protected_branches') === true || field(env, 'deployment_branch_policy', 'custom_branch_policies') === true;
-      add(`environments.${String(env['name'])}`, limited ? 'ok' : 'change', limited ? 'deploys from chosen branches only' : 'limit the branches that deploy here, so its secrets reach no pull request branch');
+    for (const env of environments.items.sort((a, b) => (String(a['name']) < String(b['name']) ? -1 : 1))) {
+      const name = String(env['name']);
+      const check = `environments.${name}`;
+      if (field(env, 'deployment_branch_policy', 'custom_branch_policies') === true) {
+        const policies = readAll(read, `repos/${repo}/environments/${encodeURIComponent(name)}/deployment-branch-policies`, (body) => field(body, 'branch_policies'));
+        if ('failed' in policies) { unread(check, policies.failed); continue; }
+        const refs = policies.items.map((policy) => `${String(policy['type'] ?? 'branch')} ${String(policy['name'])}`);
+        if (refs.length === 1 && refs[0] === `branch ${branch}`) add(check, 'ok', `deploys from ${branch} only`);
+        else add(check, 'note', `deploys from ${refs.join(', ') || 'no branch'}; for publishing, ${branch} alone keeps its secrets away from other branches`);
+      } else if (field(env, 'deployment_branch_policy', 'protected_branches') === true) {
+        add(check, 'note', 'deploys from every protected branch; for publishing, naming the default branch alone is tighter');
+      } else add(check, 'change', `limit the branches that deploy here, so its secrets reach no pull request branch`);
     }
   }
 
-  const codeql = read(`repos/${repo}/code-scanning/analyses?per_page=1&tool_name=CodeQL`);
-  if (codeql.status === 200 && Array.isArray(codeql.body) && codeql.body.length > 0) add('codeql', 'ok', 'CodeQL has run on this repository');
-  else if (codeql.status === 200 || codeql.status === 404) add('codeql', 'change', 'run CodeQL on every pull request and on the default branch');
-  else unread('codeql', codeql);
+  // The workflow files, read once: CodeQL on pull requests and the release action show only there.
+  const listing = read(`repos/${repo}/contents/.github/workflows?ref=${encodeURIComponent(branch)}`);
+  const workflows: string[] = [];
+  let workflowsFailed: Reply | undefined = listing.status === 200 || listing.status === 404 ? undefined : listing;
+  for (const entry of listing.status === 200 && Array.isArray(listing.body) ? listing.body.filter(isJson) : []) {
+    const name = String(entry['name']);
+    if (!/\.ya?ml$/.test(name)) continue;
+    const text = file(`.github/workflows/${name}`);
+    if (isReply(text)) { workflowsFailed = text; break; }
+    if (text) workflows.push(text);
+  }
 
-  // The first file found, or the first status other than 404 (a read the login cannot make), or none.
-  const firstFile = (paths: readonly string[]): { file?: string; failed?: Reply } => {
-    for (const path of paths) {
-      const reply = read(`repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`);
-      if (reply.status === 200) return { file: path };
-      if (reply.status !== 404) return { failed: reply };
+  const codeqlInWorkflow = workflows.some((text) => /codeql/i.test(text) && /pull_request/.test(text));
+  const defaultSetup = read(`repos/${repo}/code-scanning/default-setup`);
+  if (codeqlInWorkflow || field(defaultSetup.body, 'state') === 'configured') add('codeql', 'ok', codeqlInWorkflow ? 'a workflow runs CodeQL on pull requests' : 'CodeQL default setup runs on pull requests');
+  else if (workflowsFailed) unread('codeql', workflowsFailed);
+  else {
+    const analyses = read(`repos/${repo}/code-scanning/analyses?per_page=1&tool_name=CodeQL&ref=${encodeURIComponent(`refs/heads/${branch}`)}`);
+    const ran = analyses.status === 200 && Array.isArray(analyses.body) && analyses.body.length > 0;
+    // GitHub answers 404 both for "no analysis" and for a resource the login may not see; only a login that can push sees the first.
+    if (ran) add('codeql', 'note', `CodeQL has run on ${branch}, but no workflow here runs it on pull requests`);
+    else if (analyses.status === 200 || (analyses.status === 404 && push)) add('codeql', 'change', 'run CodeQL on every pull request and on the default branch');
+    else unread('codeql', analyses);
+  }
+
+  let deps: string | undefined;
+  let depsFailed: Reply | undefined;
+  let emptyDependabot: string | undefined;
+  for (const path of [...DEPENDABOT_FILES, ...RENOVATE_FILES]) {
+    const text = file(path);
+    if (isReply(text)) { depsFailed = text; break; }
+    if (text === null) continue;
+    // A Dependabot file without an ecosystem updates nothing; a Renovate file turns Renovate on.
+    if (DEPENDABOT_FILES.includes(path) && !/package-ecosystem:/.test(text)) { emptyDependabot = path; continue; }
+    deps = path;
+    break;
+  }
+  if (depsFailed) unread('dependencies', depsFailed);
+  else if (deps) add('dependencies', 'ok', `${deps} keeps dependencies current`);
+  else if (emptyDependabot) add('dependencies', 'change', `${emptyDependabot} names no package-ecosystem, so it updates nothing; add one entry per ecosystem`);
+  else add('dependencies', 'change', 'add Dependabot or Renovate, so dependency updates come to you as pull requests');
+
+  const releaseAction = workflows.some((text) => RELEASE_ACTION.test(text));
+  if (releaseAction) add('release', 'ok', 'a workflow runs release-please or changesets');
+  else if (workflowsFailed) unread('release', workflowsFailed);
+  else {
+    let config: string | undefined;
+    for (const path of RELEASE_FILES) {
+      const text = file(path);
+      if (isReply(text)) { unread('release', text); return out; }
+      if (text !== null) { config = path; break; }
     }
-    return {};
-  };
-  const deps = firstFile(DEPENDENCY_FILES);
-  if (deps.failed) unread('dependencies', deps.failed);
-  else add('dependencies', deps.file ? 'ok' : 'change', deps.file ? `${deps.file} keeps dependencies current` : 'add Dependabot or Renovate, so dependency updates come to you as pull requests');
-  const release = firstFile(RELEASE_FILES);
-  if (release.failed) unread('release', release.failed);
-  else add('release', release.file ? 'ok' : 'note', release.file ? `${release.file} automates releases` : 'no release automation found; if this repository ships releases, release-please or changesets can open the release pull request for you');
+    add('release', 'note', config ? `${config} is there, but no workflow runs its tool; add one so the release pull request opens by itself` : 'no release automation found; if this repository ships releases, release-please or changesets can open the release pull request for you');
+  }
   return out;
 }
 
@@ -153,15 +228,14 @@ export function auditOwner(owner: string, read: Read): Finding[] {
     if (token.status !== 200) add('org.actions.token', 'unread', `HTTP ${token.status}: this login cannot read it, so it is not counted as set up`);
     else add('org.actions.token', field(token.body, 'default_workflow_permissions') === 'read' ? 'ok' : 'change', field(token.body, 'default_workflow_permissions') === 'read' ? 'the workflow token is read-only by default' : 'make the workflow token read-only by default for every repository');
   }
-  const names: string[] = [];
-  for (let page = 1; ; page++) {
-    const repos = read(isOrg ? `orgs/${owner}/repos?per_page=100&type=sources&page=${page}` : `users/${owner}/repos?per_page=100&type=owner&page=${page}`);
-    if (repos.status !== 200 || !Array.isArray(repos.body)) throw new Error(`cannot list the repositories of ${owner} (HTTP ${repos.status})`);
-    for (const repo of repos.body.filter(isJson)) {
-      if (repo['archived'] !== true && repo['fork'] !== true) names.push(String(repo['full_name']));
-    }
-    if (repos.body.length < 100) break;
-  }
+  // GitHub lists another account's public repositories only; the login's own list holds its private ones too.
+  const self = !isOrg && String(field(read('user').body, 'login')).toLowerCase() === owner.toLowerCase();
+  if (!isOrg && !self) out.push({ target: owner, check: 'owner.private', status: 'note', text: 'only the public repositories of another account are visible, so its private ones are not audited' });
+  const repos = readAll(read, isOrg ? `orgs/${owner}/repos?type=sources` : self ? 'user/repos?affiliation=owner' : `users/${owner}/repos?type=owner`);
+  if ('failed' in repos) throw new Error(`cannot list the repositories of ${owner} (HTTP ${repos.failed.status})`);
+  const names = repos.items
+    .filter((repo) => repo['archived'] !== true && repo['fork'] !== true && String(field(repo, 'owner', 'login')).toLowerCase() === owner.toLowerCase())
+    .map((repo) => String(repo['full_name']));
   for (const name of names.sort()) out.push(...auditRepo(name, read));
   return out;
 }

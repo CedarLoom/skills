@@ -18,7 +18,7 @@ One example of a setup that works well, after the practice in [LandinHaus/handbo
 
 ## Read
 
-**GitHub:** `node <this skill's folder>/scripts/forge.mts <owner/repo | owner> [--json]` reads everything above that the API shows, read only, and prints each check as `ok`, `change` (with its reason), `note` or `unread`. An `unread` check is one the login cannot see (most security settings show to admins only): report it as unknown and name the permission that would show it, never as set up. An owner audits its organization settings, then each repository that is not archived or a fork. Then read the workflow files for what the API does not show: the required job, `permissions: {}`, SHA pins, the CodeQL and release workflows.
+**GitHub:** `node <this skill's folder>/scripts/forge.mts <owner/repo | owner> [--json]` reads everything above that the API shows, read only, and prints each check as `ok`, `change` (with its reason), `note` or `unread`. An `unread` check is one the login cannot see (most security settings show to admins only): report it as unknown and name the permission that would show it, never as set up. An owner audits its organization settings, then each repository that is not archived or a fork. The script reads the workflow files for CodeQL on pull requests and the release action; read them yourself for the required job, `permissions: {}` and SHA pins. A `note` on an environment names the branches that deploy there: say whether that is what the user wants.
 
 **Other forges**, with their CLIs, where the user has them:
 
@@ -45,6 +45,6 @@ An approved change goes into files on a branch, in a pull request, never straigh
 
 ## Applying live
 
-Changing a live setting changes who can do what, so it is critical. Apply one only after the user's explicit yes to that item in this session, naming the exact command and its effect first; a run where nobody can answer never applies one. Read the setting back after the write and report it. Never weaken a rule to let a change through, and never add a bypass actor without that yes.
+Changing a live setting changes who can do what, so it is critical. Apply one only after the user's explicit yes to that item in this session, naming the exact command and its effect first; a run where nobody can answer never applies one. Right before the write, read the live setting again and compare it with the one the pull request started from: a rule someone added meanwhile goes back to the user, and the write keeps it. Read the setting back after the write and report it. Never weaken a rule to let a change through, and never add a bypass actor without that yes.
 
 Output names private repositories only to the user: never in an issue, a pull request or a comment of a public repository.
