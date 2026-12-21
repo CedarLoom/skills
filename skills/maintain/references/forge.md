@@ -7,9 +7,9 @@ The forge (GitHub, GitLab, Gitea, Forgejo or Azure DevOps) is where the team's r
 One example of a setup that works well, after the practice in [LandinHaus/handbook](https://github.com/LandinHaus/handbook/blob/main/docs/ci.md):
 
 - **Settings as code.** The repository and organization settings live in files, reviewed in pull requests, planned on the pull request, applied after the merge from a protected environment, and checked for drift on a schedule.
-- **A ruleset on the default branch.** No deletion, no force push, changes through pull requests with resolved conversations, one required status check, CodeQL results, linear history, signed commits.
+- **A ruleset on the default branch.** No deletion, no force push, changes through pull requests with resolved conversations, one required status check, CodeQL results, linear history, signed commits, and a merge queue where the plan offers one (public repositories an organization owns, or Enterprise Cloud): ready pull requests are tested together and merge in order, without updating each branch by hand.
 - **Merge methods.** Squash only, head branch deleted after the merge.
-- **CI.** One required job (`check`) that needs every gate, on every pull request; no workflow-level path filter on it. Workflows start with `permissions: {}`, pin actions by full SHA, and the default workflow token is read only.
+- **CI.** One required job (`check`) that needs every gate, runs with `if: always()`, on `pull_request` and `merge_group`; no workflow-level path filter on it. Workflows start with `permissions: {}`, pin actions by full SHA, and the default workflow token is read only.
 - **Code scanning.** CodeQL on every pull request and on the default branch.
 - **Dependencies.** Dependabot or Renovate for every ecosystem, GitHub Actions included, with a cooldown of a few days and grouped minor and patch updates.
 - **Releases.** release-please (or changesets) opens the release pull request; packages publish with npm trusted publishing from an environment that deploys from the default branch only.
@@ -24,7 +24,7 @@ One example of a setup that works well, after the practice in [LandinHaus/handbo
 
 | Forge | Read |
 |---|---|
-| GitLab | `glab api projects/:id/protected_branches`, `projects/:id` (`merge_method`, `only_allow_merge_if_pipeline_succeeds`, `only_allow_merge_if_all_discussions_are_resolved`, `remove_source_branch_after_merge`), `projects/:id/approval_rules` and `projects/:id/push_rule` (`reject_unsigned_commits`; Premium), `projects/:id/protected_environments`; SAST and dependency scanning in `.gitlab-ci.yml`; Renovate for updates |
+| GitLab | `glab api projects/:id/protected_branches`, `projects/:id` (`merge_method`, `merge_trains_enabled`, `only_allow_merge_if_pipeline_succeeds`, `only_allow_merge_if_all_discussions_are_resolved`, `remove_source_branch_after_merge`), `projects/:id/approval_rules` and `projects/:id/push_rule` (`reject_unsigned_commits`; Premium), `projects/:id/protected_environments`; SAST and dependency scanning in `.gitlab-ci.yml`; Renovate for updates |
 | Gitea, Forgejo | `tea api repos/{owner}/{repo}/branch_protections` (recent `tea`; Forgejo serves the same path) for required checks, approvals, signed commits and push limits; `repos/{owner}/{repo}` for merge styles; Actions workflows in `.gitea/workflows` or `.forgejo/workflows`; Renovate for updates. No CodeQL equivalent is built in |
 | Azure DevOps | `az repos policy list --repository-id <id> --branch <default branch>`: minimum reviewers, build validation (the required check), comment resolution, merge strategy, required reviewers; `az pipelines` environments with approvals and checks; Dependabot or Renovate in a pipeline; GitHub Advanced Security for Azure DevOps for code scanning |
 

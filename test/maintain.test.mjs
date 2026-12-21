@@ -421,8 +421,10 @@ test('the script exits 1 when refused, 2 on bad input and 3 outside a repository
 test('forge: a gap is a change, and a read the login cannot make is unread, never ok', async () => {
   const { auditRepo } = await import('../skills/maintain/scripts/forge.mts');
   const replies = {
-    'repos/o/r': { status: 200, body: { default_branch: 'main', private: false, permissions: { admin: false, push: true }, allow_squash_merge: true, allow_merge_commit: true, allow_rebase_merge: false, delete_branch_on_merge: true } },
-    'repos/o/r/rules/branches/main': { status: 200, body: [{ type: 'deletion' }, { type: 'non_fast_forward' }, { type: 'pull_request', parameters: { required_review_thread_resolution: false } }, { type: 'required_status_checks' }, { type: 'code_scanning', parameters: { code_scanning_tools: [{ tool: 'zizmor' }] } }, { type: 'required_linear_history' }] },
+    'repos/o/r': { status: 200, body: { default_branch: 'main', private: false, owner: { type: 'Organization' }, permissions: { admin: false, push: true }, allow_squash_merge: true, allow_merge_commit: true, allow_rebase_merge: false, delete_branch_on_merge: true } },
+    'repos/o/r/rules/branches/main': { status: 200, body: [{ type: 'deletion' }, { type: 'non_fast_forward' }, { type: 'pull_request', parameters: { required_review_thread_resolution: false } }, { type: 'required_status_checks' }, { type: 'code_scanning', parameters: { code_scanning_tools: [{ tool: 'zizmor' }] } }, { type: 'required_linear_history' }, { type: 'merge_queue' }] },
+    'repos/o/r/contents/.github/workflows?ref=main': { status: 200, body: [{ name: 'ci.yml' }] },
+    'repos/o/r/contents/.github/workflows/ci.yml?ref=main': { status: 200, body: { encoding: 'base64', content: Buffer.from('on: [pull_request]\n').toString('base64') } },
     'repos/o/r/private-vulnerability-reporting': { status: 200, body: { enabled: true } },
     'repos/o/r/actions/permissions/workflow': { status: 200, body: { default_workflow_permissions: 'write' } },
     'repos/o/r/actions/permissions/fork-pr-contributor-approval': { status: 403, body: null },
@@ -442,6 +444,7 @@ test('forge: a gap is a change, and a read the login cannot make is unread, neve
     'ruleset.required_linear_history': 'ok',
     'ruleset.required_signatures': 'change',
     'ruleset.code_scanning.codeql': 'change',
+    'ruleset.merge_queue': 'change',
     'ruleset.pull_request.threads': 'change',
     'merge.methods': 'change',
     'merge.delete-branch': 'ok',

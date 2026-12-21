@@ -74,8 +74,11 @@ export function auditRepo(repo: string, read: Read): Finding[] {
   const push = field(meta.body, 'permissions', 'push') === true;
 
   const rules = readAll(read, `repos/${repo}/rules/branches/${ref}`);
+  // Undefined while the rules cannot be read.
+  let mergeQueue: boolean | undefined;
   if ('failed' in rules) unread('ruleset', rules.failed);
   else {
+    mergeQueue = rules.items.some((rule) => rule['type'] === 'merge_queue');
     const all = rules.items;
     const types = new Set(all.map((rule) => String(rule['type'])));
     for (const [type, why] of BRANCH_RULES) {
@@ -162,6 +165,16 @@ export function auditRepo(repo: string, read: Read): Finding[] {
     const text = file(`.github/workflows/${name}`);
     if (isReply(text)) { workflowsFailed = text; break; }
     if (text) workflows.push(text);
+  }
+
+  // GitHub offers the merge queue to public repositories an organization owns, and to private ones on Enterprise Cloud.
+  if (mergeQueue === true) {
+    if (workflows.some((text) => /merge_group/.test(text))) add('ruleset.merge_queue', 'ok', `${branch}: a merge queue tests ready pull requests together, and CI runs on merge_group`);
+    else if (workflowsFailed) unread('ruleset.merge_queue', workflowsFailed);
+    else add('ruleset.merge_queue', 'change', `${branch}: the merge queue is on, but no workflow runs on merge_group, so the queue waits for checks that never come`);
+  } else if (mergeQueue === false) {
+    if (isPublic && field(meta.body, 'owner', 'type') === 'Organization') add('ruleset.merge_queue', 'change', `${branch}: add a merge queue, so ready pull requests are tested together and merge in order without updating each branch`);
+    else add('ruleset.merge_queue', 'note', 'a merge queue needs a public repository an organization owns, or GitHub Enterprise Cloud');
   }
 
   const codeqlInWorkflow = workflows.some((text) => /codeql/i.test(text) && /pull_request/.test(text));
