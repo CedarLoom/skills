@@ -1,4 +1,6 @@
 # Package installs, including the pinned CI tools under .github/
 node_modules/
+# Compiled scripts built during prepack
+skills/**/scripts/**/*.mjs
 # Local pack tarballs
 *.tgz

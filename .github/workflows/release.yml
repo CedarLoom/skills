@@ -130,6 +130,7 @@ jobs:
         env:
           VERSION: ${{ needs.release.outputs.version }}
         run: |
+          npm ci --ignore-scripts --no-audit --no-fund
           if npm view "@cedarloom/skills@$VERSION" version 2>/dev/null | grep -q .; then
             echo "@cedarloom/skills $VERSION is on npm already"
             exit 0

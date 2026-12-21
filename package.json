@@ -39,7 +39,8 @@
   "scripts": {
     "check": "node .github/scripts/check.mjs",
     "test": "node --test test/*.test.mjs",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node .github/scripts/build.mjs"
   },
   "devDependencies": {
     "@cedarloom/cli": "0.58.0",
