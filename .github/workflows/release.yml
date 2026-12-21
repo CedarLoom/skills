@@ -2,7 +2,7 @@ name: Release
 
 # Lockstep release-please workflow: keeps one release pull request open on main, creates the
 # GitHub Release on v<x.y.z>, pushes the plugin's `<plugin>--v<x.y.z>` tag, fast-forwards `stable`,
-# publishes `@cedarloom/skills` to npm via OIDC trusted publishing (the tarball is built first, in a job without that identity), and then asks CedarLoom/cedarloom to move its skills pin
+# publishes `@cedarloom/skills` to npm via OIDC trusted publishing (the tarball is built first, in a job without that identity; the npm job publishes it from the `npm` environment the trusted publisher names, on main only), and then asks CedarLoom/cedarloom to move its skills pin
 # (its workflow Skills pin; its hourly schedule is the fallback).
 on:
   push:
