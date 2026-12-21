@@ -1,24 +1,20 @@
 // Plans and refines one or multiple goals using composable checklist templates and renders settled decisions and open
-// questions in one uniform bulk text from a configurable format template.
-// Usage: node shape.mts resolve [--preset <name>] [--templates <a,b>] [--add-template <name|file>]... [--omit-template <name>]... [--format <file>] [--json]
+// questions in one uniform bulk text from a format template.
+// Usage: node shape.mts resolve [--templates <a,b>] [--format <file>] [--json]
 //        node shape.mts render <input.json> [--format <file>]
 //
-// Precedence: CLI flags > project (.cedarloom/shape/) > user (${XDG_CONFIG_HOME:-~/.config}/cedarloom/shape/) > shipped (assets/).
-// Project config, template and format paths must resolve strictly inside the repository root.
-// Exit 0 on success, 1 on unexpected failure, 2 on bad input, config, template, or project boundary violation.
-import { spawnSync } from 'node:child_process';
-import { readFileSync, readlinkSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+// Templates are shipped names or files (--templates), the format a shipped one or a file (--format); both files resolve against
+// the working folder. Exit 0 on success, 1 on unexpected failure, 2 on bad input, template or format.
+import { readFileSync, realpathSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { GIT, gitArgs, gitOptions } from './lib/git.mts';
 import { help } from './lib/help.mts';
 
 export class BadInput extends Error {}
 
 export type Confidence = 'high' | 'medium' | 'low';
-export type SourceLayer = 'cli' | 'project' | 'user' | 'shipped';
+export type SourceLayer = 'cli' | 'shipped';
 
 export type Decision = {
   id: string;
@@ -64,62 +60,30 @@ export type ResolvedTemplate = ResolvedFile & {
 };
 
 export type ResolvedShape = {
-  preset: string | null;
-  presets: Record<string, string[]>;
-  configs: {
-    project: string | null;
-    user: string | null;
-    shipped: string;
-  };
   format: ResolvedFile;
   templates: ResolvedTemplate[];
 };
 
 export type ResolveOptions = {
   cwd?: string;
-  env?: NodeJS.ProcessEnv;
-  preset?: string;
   templates?: string[];
-  addTemplates?: string[];
-  omitTemplates?: string[];
   format?: string;
-};
-
-type ParsedConfig = {
-  templates?: string[];
-  presets?: Record<string, string[]>;
-  format?: string;
-};
-
-type PresetEntry = {
-  origin: Exclude<SourceLayer, 'cli'>;
-  templates: string[];
-};
-
-type TemplateRef = {
-  spec: string;
-  origin: SourceLayer;
 };
 
 type Scope = { [name: string]: string | Scope[] };
 
 const ASSETS_DIR = fileURLToPath(new URL('../assets', import.meta.url));
-export const DEFAULT_CONFIG_PATH = join(ASSETS_DIR, 'config.json');
 export const DEFAULT_FORMAT_PATH = join(ASSETS_DIR, 'format.md');
 export const DEFAULT_TEMPLATES_DIR = join(ASSETS_DIR, 'templates');
 export const CONFIDENCE_LEVELS = new Set<Confidence>(['high', 'medium', 'low']);
 
-const SHAPE_DIR = 'shape';
-const CONFIG_NAME = 'config.json';
-const FORMAT_NAME = 'format.md';
-const TEMPLATES_DIR = 'templates';
+const DEFAULT_TEMPLATES = ['general', 'architecture', 'tickets'];
 
 const TEMPLATE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
 const TOP_KEYS = new Set(['summary', 'decisions', 'questions']);
 const DECISION_KEYS = new Set(['id', 'topic', 'title', 'decision', 'reason', 'pros', 'cons', 'confidence']);
 const QUESTION_KEYS = new Set(['topic', 'question', 'context', 'options', 'recommended', 'reason', 'confidence']);
 const OPTION_KEYS = new Set(['text', 'pros', 'cons']);
-const CONFIG_KEYS = new Set(['templates', 'presets', 'format']);
 
 // A section with its body, or a placeholder, in one pass: values substituted are never re-parsed as tags.
 const TOKEN = /\{\{#([a-zA-Z]+)\}\}([\s\S]*?)\{\{\/\1\}\}|\{\{([a-zA-Z]+)\}\}/g;
@@ -226,13 +190,6 @@ function parseStringList(value: unknown, what: string): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new BadInput(`${what} must be an array of strings`);
   return value.map((item, i) => line(item, `${what}[${i}]`));
-}
-
-function parseNonEmptyPathList(value: unknown, what: string): string[] {
-  if (!Array.isArray(value) || value.length === 0) {
-    throw new BadInput(`${what} must be a non-empty array of strings`);
-  }
-  return value.map((item, i) => pathValue(item, `${what}[${i}]`));
 }
 
 function parseOptionValue(value: unknown, what: string): QuestionOption {
@@ -468,394 +425,52 @@ export function render(input: ShapeInput, template: string): string {
   return `${fill(layout(template), [scope]).replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()}\n`;
 }
 
-// Top of the git repository holding `cwd`, else `cwd`.
-function projectTop(cwd: string, env: NodeJS.ProcessEnv): string {
-  if (!GIT) return cwd;
-  const r = spawnSync(...gitArgs(cwd, ['rev-parse', '--show-toplevel']), {
-    ...gitOptions(env, 10_000),
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  if (r.error) throw r.error;
-  return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : cwd;
-}
-
-function userShapeDir(env: NodeJS.ProcessEnv): string {
-  const xdg = env['XDG_CONFIG_HOME'];
-  const base = xdg && isAbsolute(xdg) ? xdg : join(env['HOME'] || homedir(), '.config');
-  return join(base, 'cedarloom', SHAPE_DIR);
-}
-
-function isInside(rootReal: string, candidate: string): boolean {
-  const prefix = rootReal.endsWith(sep) ? rootReal : rootReal + sep;
-  return candidate === rootReal || candidate.startsWith(prefix);
-}
-
-function checkDanglingLink(targetPath: string, label: string, topReal: string): void {
-  let linkTarget: string | null = null;
-  try {
-    linkTarget = readlinkSync(targetPath);
-  } catch {
-    linkTarget = null;
-  }
-  if (linkTarget === null) return;
-  const targetResolved = resolve(dirname(targetPath), linkTarget);
-  if (!isInside(topReal, targetResolved) || targetResolved === topReal) {
-    throw new BadInput(`${label} leads outside the project`);
-  }
-  throw new BadInput(`${label} is a broken symlink`);
-}
-
-// Ensures every project file path (including symlinks and parent directories) resolves strictly inside the repo root.
-function resolveProjectPath(
-  candidate: string,
-  label: string,
-  topReal: string,
-  optional: boolean,
-): string | null {
-  const resolved = resolve(candidate);
-  if (!isInside(topReal, resolved) || resolved === topReal) {
-    throw new BadInput(`${label} leads outside the project`);
-  }
-  try {
-    const real = realpathSync(resolved);
-    if (!isInside(topReal, real) || real === topReal) {
-      throw new BadInput(`${label} leads outside the project`);
-    }
-    return real;
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    if (code === 'ELOOP') throw new BadInput(`${label} has a circular symlink`);
-    if (code === 'ENOTDIR') throw new BadInput(`${label} path has a non-directory component`);
-    if (code !== 'ENOENT') throw e;
-    checkDanglingLink(resolved, label, topReal);
-    // Verify no existing ancestor between `resolved` and `topReal` is a symlink escaping `topReal`.
-    let parent = dirname(resolved);
-    while (parent !== topReal && isInside(topReal, parent)) {
-      try {
-        const parentReal = realpathSync(parent);
-        if (!isInside(topReal, parentReal)) {
-          throw new BadInput(`${label} leads outside the project`);
-        }
-        break;
-      } catch (pe) {
-        const pcode = (pe as NodeJS.ErrnoException).code;
-        if (pcode === 'ELOOP') throw new BadInput(`${label} has a circular symlink`);
-        if (pcode === 'ENOTDIR') throw new BadInput(`${label} path has a non-directory component`);
-        if (pcode !== 'ENOENT') throw pe;
-        checkDanglingLink(parent, label, topReal);
-        const next = dirname(parent);
-        if (next === parent) break;
-        parent = next;
-      }
-    }
-    if (!optional) throw new BadInput(`${label} not found`);
-    return null;
-  }
-}
-
-function parseConfigObject(raw: unknown, label: string, projectCheck?: { projectDir: string; topReal: string }): ParsedConfig {
-  if (!isRecord(raw)) throw new BadInput(`${label} must hold a JSON object`);
-  const extra = Object.keys(raw).find((k) => !CONFIG_KEYS.has(k));
-  if (extra) throw new BadInput(`${label}: ${extra} is no field; fields: ${[...CONFIG_KEYS].join(', ')}`);
-
-  const out: ParsedConfig = {};
-  const checkEntryPath = (entry: string, where: string) => {
-    if (!projectCheck || TEMPLATE_NAME.test(entry)) return;
-    const candidate = resolve(projectCheck.projectDir, entry);
-    if (!isInside(projectCheck.topReal, candidate) || candidate === projectCheck.topReal) {
-      throw new BadInput(`${label} ${where} "${entry}" leads outside the project`);
-    }
-  };
-
-  if (raw['templates'] !== undefined) {
-    out.templates = parseNonEmptyPathList(raw['templates'], `${label} templates`);
-    for (const entry of out.templates) checkEntryPath(entry, 'templates');
-  }
-  if (raw['presets'] !== undefined) {
-    const rawPresets = raw['presets'];
-    if (!isRecord(rawPresets)) throw new BadInput(`${label} presets must be an object`);
-    const presets = Object.create(null) as Record<string, string[]>;
-    for (const [name, list] of Object.entries(rawPresets)) {
-      if (!TEMPLATE_NAME.test(name)) throw new BadInput(`${label} preset name "${name}" must match ${TEMPLATE_NAME}`);
-      const parsedList = parseNonEmptyPathList(list, `${label} presets.${name}`);
-      for (const entry of parsedList) checkEntryPath(entry, `presets.${name}`);
-      presets[name] = parsedList;
-    }
-    out.presets = presets;
-  }
-  if (raw['format'] !== undefined) {
-    out.format = pathValue(raw['format'], `${label} format`);
-    if (projectCheck) {
-      const candidate = resolve(projectCheck.projectDir, out.format);
-      if (!isInside(projectCheck.topReal, candidate) || candidate === projectCheck.topReal) {
-        throw new BadInput(`${label} format "${out.format}" leads outside the project`);
-      }
-    }
-  }
-  return out;
-}
-
-function loadConfigFile(
-  file: string,
-  label: string,
-  optional: boolean,
-  projectCheck?: { projectDir: string; topReal: string },
-): ParsedConfig | null {
-  const text = readTextFile(file, label, optional);
-  if (text === null) return null;
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch (e) {
-    if (e instanceof SyntaxError) throw new BadInput(`${label}: ${e.message}`);
-    throw e;
-  }
-  return parseConfigObject(data, label, projectCheck);
-}
-
 function canonicalTemplateName(spec: string): string {
   if (TEMPLATE_NAME.test(spec)) return spec;
   const base = basename(spec, '.md');
   return base || basename(spec);
 }
 
-function resolveFormatFile(
-  cliFormat: string | undefined,
-  cwd: string,
-  topReal: string,
-  projectDir: string,
-  userDir: string,
-  projectConfig: ParsedConfig | null,
-  getUserConfig: () => ParsedConfig | null,
-): ResolvedFile {
+function resolveOneTemplate(spec: string, cwd: string): ResolvedTemplate {
+  if (TEMPLATE_NAME.test(spec)) {
+    const shippedPath = join(DEFAULT_TEMPLATES_DIR, `${spec}.md`);
+    const shippedText = readTextFile(shippedPath, `template ${spec}`, true);
+    if (shippedText === null) throw new BadInput(`template "${spec}" not found in the shipped templates`);
+    return { name: spec, source: 'shipped', path: shippedPath, content: shippedText };
+  }
+  const abs = resolve(cwd, spec);
+  const content = readTextFile(abs, `template ${spec}`, false);
+  return { name: canonicalTemplateName(spec), source: 'cli', path: abs, content: content ?? '' };
+}
+
+export function resolveFormatOnly(cliFormat: string | undefined, cwd: string = process.cwd()): ResolvedFile {
   if (cliFormat !== undefined) {
     const abs = resolve(cwd, cliFormat);
     const content = readTextFile(abs, `format ${cliFormat}`, false);
     return { source: 'cli', path: abs, content: content ?? '' };
   }
-  if (projectConfig?.format !== undefined) {
-    const candidate = resolve(projectDir, projectConfig.format);
-    const real = resolveProjectPath(candidate, `format ${projectConfig.format}`, topReal, false);
-    const content = readTextFile(real ?? '', `format ${projectConfig.format}`, false);
-    return { source: 'project', path: real ?? '', content: content ?? '' };
-  }
-  const projectDefault = resolveProjectPath(join(projectDir, FORMAT_NAME), `format ${join(projectDir, FORMAT_NAME)}`, topReal, true);
-  if (projectDefault !== null) {
-    const content = readTextFile(projectDefault, `format ${projectDefault}`, false);
-    return { source: 'project', path: projectDefault, content: content ?? '' };
-  }
-  const userConfig = getUserConfig();
-  if (userConfig?.format !== undefined) {
-    const abs = resolve(userDir, userConfig.format);
-    const content = readTextFile(abs, `format ${userConfig.format}`, false);
-    return { source: 'user', path: abs, content: content ?? '' };
-  }
-  const userDefaultPath = join(userDir, FORMAT_NAME);
-  const userDefault = readTextFile(userDefaultPath, `format ${userDefaultPath}`, true);
-  if (userDefault !== null) {
-    return { source: 'user', path: userDefaultPath, content: userDefault };
-  }
-  return {
-    source: 'shipped',
-    path: DEFAULT_FORMAT_PATH,
-    content: readFileSync(DEFAULT_FORMAT_PATH, 'utf8'),
-  };
-}
-
-function resolveOneTemplate(
-  ref: TemplateRef,
-  cwd: string,
-  topReal: string,
-  projectDir: string,
-  userDir: string,
-): ResolvedTemplate {
-  const { spec, origin } = ref;
-  if (TEMPLATE_NAME.test(spec)) {
-    const fileName = `${spec}.md`;
-    const projectCandidate = join(projectDir, TEMPLATES_DIR, fileName);
-    const projectReal = resolveProjectPath(projectCandidate, `template ${spec}`, topReal, true);
-    if (projectReal !== null) {
-      const content = readTextFile(projectReal, `template ${spec}`, false);
-      return { name: spec, source: 'project', path: projectReal, content: content ?? '' };
-    }
-    const userPath = join(userDir, TEMPLATES_DIR, fileName);
-    const userText = readTextFile(userPath, `template ${spec}`, true);
-    if (userText !== null) {
-      return { name: spec, source: 'user', path: userPath, content: userText };
-    }
-    const shippedPath = join(DEFAULT_TEMPLATES_DIR, fileName);
-    const shippedText = readTextFile(shippedPath, `template ${spec}`, true);
-    if (shippedText !== null) {
-      return { name: spec, source: 'shipped', path: shippedPath, content: shippedText };
-    }
-    throw new BadInput(`template "${spec}" not found in project, user, or shipped templates`);
-  }
-
-  const name = canonicalTemplateName(spec);
-  if (origin === 'cli') {
-    const abs = resolve(cwd, spec);
-    const content = readTextFile(abs, `template ${spec}`, false);
-    return { name, source: 'cli', path: abs, content: content ?? '' };
-  }
-  if (origin === 'project') {
-    const candidate = isAbsolute(spec) ? spec : resolve(projectDir, spec);
-    const real = resolveProjectPath(candidate, `template ${spec}`, topReal, false);
-    const content = readTextFile(real ?? '', `template ${spec}`, false);
-    return { name, source: 'project', path: real ?? '', content: content ?? '' };
-  }
-  if (origin === 'user') {
-    const abs = resolve(userDir, spec);
-    const content = readTextFile(abs, `template ${spec}`, false);
-    return { name, source: 'user', path: abs, content: content ?? '' };
-  }
-  const abs = resolve(ASSETS_DIR, spec);
-  const content = readTextFile(abs, `template ${spec}`, false);
-  return { name, source: 'shipped', path: abs, content: content ?? '' };
+  return { source: 'shipped', path: DEFAULT_FORMAT_PATH, content: readFileSync(DEFAULT_FORMAT_PATH, 'utf8') };
 }
 
 export function resolveConfig(options: ResolveOptions = {}): ResolvedShape {
   const cwd = options.cwd ?? process.cwd();
-  const env = options.env ?? process.env;
+  const specs = options.templates ?? DEFAULT_TEMPLATES;
+  if (specs.length === 0) throw new BadInput('--templates must list at least one template');
 
-  if (options.preset !== undefined && options.templates !== undefined) {
-    throw new BadInput('pass either --preset or --templates, not both');
-  }
-
-  const topReal = realpathSync(projectTop(cwd, env));
-  const projectDir = join(topReal, '.cedarloom', SHAPE_DIR);
-  const userDir = userShapeDir(env);
-
-  const shippedConfig = loadConfigFile(DEFAULT_CONFIG_PATH, 'shipped config', false);
-  if (!shippedConfig?.templates) throw new BadInput('shipped config is missing templates');
-
-  const userConfigPath = join(userDir, CONFIG_NAME);
-  const userConfig = loadConfigFile(userConfigPath, `user config ${userConfigPath}`, true);
-
-  const projectConfigCandidate = join(projectDir, CONFIG_NAME);
-  const projectConfigReal = resolveProjectPath(projectConfigCandidate, `project config ${projectConfigCandidate}`, topReal, true);
-  const projectConfig = projectConfigReal === null
-    ? null
-    : loadConfigFile(projectConfigReal, `project config ${projectConfigCandidate}`, false, { projectDir, topReal });
-
-  // Merge presets by name: shipped < user < project.
-  const mergedPresets = Object.create(null) as Record<string, PresetEntry>;
-  const addPresets = (presets: Record<string, string[]> | undefined, origin: Exclude<SourceLayer, 'cli'>) => {
-    if (!presets) return;
-    for (const [name, list] of Object.entries(presets)) {
-      mergedPresets[name] = { origin, templates: list };
-    }
-  };
-  addPresets(shippedConfig.presets, 'shipped');
-  addPresets(userConfig?.presets, 'user');
-  addPresets(projectConfig?.presets, 'project');
-
-  let baseRefs: TemplateRef[];
-  let activePreset: string | null = null;
-  if (options.templates !== undefined) {
-    if (options.templates.length === 0) throw new BadInput('--templates must list at least one template');
-    baseRefs = options.templates.map((spec) => ({ spec: pathValue(spec, '--templates entry'), origin: 'cli' }));
-  } else if (options.preset !== undefined) {
-    const presetName = line(options.preset, '--preset');
-    if (!Object.hasOwn(mergedPresets, presetName)) {
-      const available = Object.keys(mergedPresets).sort().join(', ');
-      throw new BadInput(`preset "${presetName}" not found; available: ${available || 'none'}`);
-    }
-    const entry = mergedPresets[presetName];
-    if (!entry) throw new BadInput(`preset "${presetName}" not found`);
-    activePreset = presetName;
-    baseRefs = entry.templates.map((spec) => ({ spec, origin: entry.origin }));
-  } else if (projectConfig?.templates !== undefined) {
-    baseRefs = projectConfig.templates.map((spec) => ({ spec, origin: 'project' }));
-  } else if (userConfig?.templates !== undefined) {
-    baseRefs = userConfig.templates.map((spec) => ({ spec, origin: 'user' }));
-  } else {
-    baseRefs = shippedConfig.templates.map((spec) => ({ spec, origin: 'shipped' }));
-  }
-
-  const omits = new Set(
-    (options.omitTemplates ?? []).map((raw) => {
-      const cleaned = pathValue(raw, '--omit-template');
-      return canonicalTemplateName(cleaned);
-    }),
-  );
-  const filtered = baseRefs.filter((ref) => {
-    const name = canonicalTemplateName(ref.spec);
-    return !omits.has(name) && !omits.has(ref.spec);
-  });
-
-  const added: TemplateRef[] = (options.addTemplates ?? []).map((spec) => ({
-    spec: pathValue(spec, '--add-template'),
-    origin: 'cli',
-  }));
-
-  const resolvedTemplates: ResolvedTemplate[] = [];
+  const templates: ResolvedTemplate[] = [];
   const seenPaths = new Set<string>();
-  for (const ref of [...filtered, ...added]) {
-    const item = resolveOneTemplate(ref, cwd, topReal, projectDir, userDir);
+  for (const spec of specs) {
+    const item = resolveOneTemplate(pathValue(spec, '--templates entry'), cwd);
     const keyPath = realpathSync(item.path);
     if (seenPaths.has(keyPath)) continue;
     seenPaths.add(keyPath);
-    resolvedTemplates.push(item);
+    templates.push(item);
   }
 
-  if (resolvedTemplates.length === 0) {
-    throw new BadInput('at least one template is required after applying overrides');
-  }
-
-  const format = resolveFormatFile(options.format, cwd, topReal, projectDir, userDir, projectConfig, () => userConfig);
+  const format = resolveFormatOnly(options.format, cwd);
   // Fail fast if the active format template is invalid.
   layout(format.content);
-
-  const presetsOut: Record<string, string[]> = {};
-  for (const name of Object.keys(mergedPresets).sort()) {
-    const entry = mergedPresets[name];
-    if (entry) presetsOut[name] = [...entry.templates];
-  }
-
-  return {
-    preset: activePreset,
-    presets: presetsOut,
-    configs: {
-      project: projectConfigReal,
-      user: userConfig === null ? null : userConfigPath,
-      shipped: DEFAULT_CONFIG_PATH,
-    },
-    format,
-    templates: resolvedTemplates,
-  };
-}
-
-export function resolveFormatOnly(
-  cliFormat: string | undefined,
-  cwd: string = process.cwd(),
-  env: NodeJS.ProcessEnv = process.env,
-): ResolvedFile {
-  if (cliFormat !== undefined) {
-    const abs = resolve(cwd, cliFormat);
-    const content = readTextFile(abs, `format ${cliFormat}`, false);
-    return { source: 'cli', path: abs, content: content ?? '' };
-  }
-  const topReal = realpathSync(projectTop(cwd, env));
-  const projectDir = join(topReal, '.cedarloom', SHAPE_DIR);
-  const userDir = userShapeDir(env);
-
-  const projectConfigCandidate = join(projectDir, CONFIG_NAME);
-  const projectConfigReal = resolveProjectPath(projectConfigCandidate, `project config ${projectConfigCandidate}`, topReal, true);
-  const projectConfig = projectConfigReal === null
-    ? null
-    : loadConfigFile(projectConfigReal, `project config ${projectConfigCandidate}`, false, { projectDir, topReal });
-
-  const userConfigPath = join(userDir, CONFIG_NAME);
-  return resolveFormatFile(
-    undefined,
-    cwd,
-    topReal,
-    projectDir,
-    userDir,
-    projectConfig,
-    () => loadConfigFile(userConfigPath, `user config ${userConfigPath}`, true),
-  );
+  return { format, templates };
 }
 
 export function formatResolveText(resolved: ResolvedShape): string {
@@ -881,16 +496,13 @@ function parseTemplateCsv(raw: string): string[] {
 }
 
 function runResolve(args: string[]): void {
-  const usage = 'usage: node shape.mts resolve [--preset <name>] [--templates <a,b>] [--add-template <name|file>]... [--omit-template <name>]... [--format <file>] [--json]';
+  const usage = 'usage: node shape.mts resolve [--templates <a,b>] [--format <file>] [--json]';
   let parsed;
   try {
     parsed = parseArgs({
       args,
       options: {
-        preset: { type: 'string' },
         templates: { type: 'string' },
-        'add-template': { type: 'string', multiple: true },
-        'omit-template': { type: 'string', multiple: true },
         format: { type: 'string' },
         json: { type: 'boolean', default: false },
       },
@@ -905,10 +517,7 @@ function runResolve(args: string[]): void {
   if (parsed.positionals.length > 0) throw new BadInput(`unexpected argument "${parsed.positionals[0]}"; ${usage}`);
 
   const opts: ResolveOptions = {};
-  if (parsed.values.preset !== undefined) opts.preset = parsed.values.preset;
   if (parsed.values.templates !== undefined) opts.templates = parseTemplateCsv(parsed.values.templates);
-  if (parsed.values['add-template'] !== undefined) opts.addTemplates = parsed.values['add-template'];
-  if (parsed.values['omit-template'] !== undefined) opts.omitTemplates = parsed.values['omit-template'];
   if (parsed.values.format !== undefined) opts.format = parsed.values.format;
 
   const resolved = resolveConfig(opts);

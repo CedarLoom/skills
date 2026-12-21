@@ -1,7 +1,7 @@
 ---
 name: shape
 description: "Plans and refines one or more goals using composable checklist templates, then renders settled decisions and open questions in one bulk text. Use when shaping goals, planning work, or settling open decisions."
-argument-hint: "[goal or goals] [--preset <name>] [--templates <a,b>] [--add-template <t>] [--omit-template <t>] [--format <file|inline>]"
+argument-hint: "[goal or goals] [--templates <a,b>] [--format <file|inline>]"
 metadata:
   writes: "One JSON payload file, and any inline format given, in a temporary folder outside the repository; nothing in the repository."
 ---
@@ -17,15 +17,12 @@ Plans and refines one or multiple goals into settled decisions and one bulk mess
 
 ## Configuration
 
-Precedence is CLI params > project (`.cedarloom/shape/`) > user (`${XDG_CONFIG_HOME:-~/.config}/cedarloom/shape/`) > shipped (`assets/`). Project config, template, and format paths must resolve strictly inside the repository root; escaping paths exit 2.
-
-- `config.json`: optional at project and user levels (shipped defaults in [assets/config.json](assets/config.json)). Sets default `templates`, named `presets` (merged by name across layers), and optional `format` path.
-- Checklist templates (`templates/<name>.md`): resolved by name across project, user, then shipped defaults: [general](assets/templates/general.md), [architecture](assets/templates/architecture.md), and [tickets](assets/templates/tickets.md).
-- Format template (`format.md`): resolved from `--format`, config `format`, project `format.md`, user `format.md`, then [assets/format.md](assets/format.md) (whose leading comment documents every placeholder). A shorthand fragment without `{{#questions}}` or `{{#decisions}}` overrides only the question block. Pass an inline format string by writing it to a file in a temporary folder outside the repository with the file tool (never through the shell) and passing `--format <file>`.
+- Checklist templates: `--templates <a,b>` takes shipped names or files (relative paths resolve against the working folder). Without it the shipped [general](assets/templates/general.md), [architecture](assets/templates/architecture.md) and [tickets](assets/templates/tickets.md) apply.
+- Format template: `--format <file>`, else [assets/format.md](assets/format.md) (whose leading comment documents every placeholder). A shorthand fragment without `{{#questions}}` or `{{#decisions}}` overrides only the question block. Pass an inline format string by writing it to a file in a temporary folder outside the repository with the file tool (never through the shell) and passing `--format <file>`.
 
 ## Workflow
 
-1. **Resolve templates and format.** Run `shape resolve` with any invocation options (`--preset`, `--templates`, `--add-template`, `--omit-template`, `--format`). On exit 2, fix what it names and run again.
+1. **Resolve templates and format.** Run `shape resolve` with any invocation options (`--templates`, `--format`). On exit 2, fix what it names and run again.
 2. **Inspect read-only.** Read `AGENTS.md`, relevant source files, tests, and docs to answer what codebase facts already settle. Make no repository edits.
 3. **Work through every active checklist across all goals.** For each item across all goals:
    - **Decisions made (`decisions`):** Record choices settled by code, docs, or clear best practice with `id` (`D1`, ...), `topic`, `title`, `decision`, `reason`, `pros`, `cons`, and `confidence` (`high`, `medium`, or `low`) so the owner can accept or override (`override D2: ...`).
