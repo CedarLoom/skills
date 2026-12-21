@@ -285,7 +285,7 @@ function writeCause(entry: Entry, date: string, once = false, env: NodeJS.Proces
     }
     try {
       const existing = readFileSync(fd, 'utf8');
-      if (once && existing.split('\n').includes(seen.trimEnd())) return `already seen: ${file}`;
+      if (once && existing.split('\n').includes(seen.slice(0, -1))) return `already seen: ${file}`;
       writeSync(fd, `${existing.endsWith('\n') ? '' : '\n'}${SEEN.test(existing) ? '' : '\n## Seen\n'}${seen}`);
     } finally {
       closeSync(fd);
@@ -333,7 +333,8 @@ function add(args: string[]): void {
     throw new Refused('--who must not start with [: the repository goes in --repo');
   }
   const date = values.date ?? today();
-  if (!/^\d{4}-\d\d-\d\d$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+  const day = new Date(`${date}T00:00:00Z`);
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date) {
     throw new Refused('--date takes a day as YYYY-MM-DD');
   }
   if (date > today()) throw new Refused('--date must not be in the future (UTC)');

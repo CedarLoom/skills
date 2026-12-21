@@ -211,7 +211,10 @@ test('mishap.mts add --date back-dates a Seen line and --once skips an identical
       '# Late cause\n\n- When: 2026-01-02\n- Who: watcher\n- Kind: failure\n- Cost: 2 retries\n- Status: new\n\nIt failed.\n\n## Seen\n- 2026-01-02 watcher: 2 retries\n- 2026-01-02 watcher: 2 retries\n- 2026-01-03 watcher: 2 retries\n',
     );
 
-    for (const date of ['2999-01-01', '2026-02-30', '26-1-1']) {
+    assert.equal(run('--cost', '2 retries ', '--date', '2026-01-04', '--once').stdout.split(':')[0], 'seen again');
+    assert.equal(run('--cost', '2 retries ', '--date', '2026-01-04', '--once').stdout.split(':')[0], 'already seen');
+
+    for (const date of ['2999-01-01', '2026-02-30', '2026-13-01', '26-1-1']) {
       const refused = run('--date', date);
       assert.equal(refused.status, 1, date);
       assert.match(refused.stderr, /^mishap: --date /);
