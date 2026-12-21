@@ -263,6 +263,24 @@ test('resolve defaults to shipped templates and format', () => {
   });
 });
 
+test('--format takes a custom format file for resolve and render', () => {
+  withTemp(({ dir, home, config, work, fullInput }) => {
+    const formatPath = join(dir, 'custom-format.md');
+    writeAt(formatPath, `<!-- Team layout. -->\nCUSTOM-MARKER {{summary}}\n{{#questions}}\n${SHORT_Q}\n{{/questions}}\n`);
+
+    const res = runShape(['resolve', '--format', formatPath, '--json'], { cwd: work, home, config });
+    assert.equal(res.status, 0, res.stderr);
+    const { format } = JSON.parse(res.stdout);
+    assert.equal(format.source, 'cli');
+    assert.equal(format.path, formatPath);
+
+    const rendered = runShape(['render', '--format', formatPath, fullInput], { cwd: work, home, config });
+    assert.equal(rendered.status, 0, rendered.stderr);
+    assert.match(rendered.stdout, /CUSTOM-MARKER /);
+    assert.notEqual(rendered.stdout, FULL_OUTPUT);
+  });
+});
+
 test('--templates takes shipped names and files, keeps distinct files of one name, and refuses a missing or empty entry', () => {
   withTemp(({ dir, home, config, work }) => {
     const extraPath = join(dir, 'custom-extra.md');
