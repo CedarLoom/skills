@@ -417,3 +417,42 @@ test('the script exits 1 when refused, 2 on bad input and 3 outside a repository
   // The ceiling stops git from finding a repository above the temp folder.
   assert.equal(runCli(outside, ['read'], '', { GIT_CEILING_DIRECTORIES: dirname(outside) }), 3);
 });
+
+test('forge: a gap is a change, and a read the login cannot make is unread, never ok', async () => {
+  const { auditRepo } = await import('../skills/maintain/scripts/forge.mts');
+  const replies = {
+    'repos/o/r': { status: 200, body: { default_branch: 'main', private: false, permissions: { admin: false }, allow_squash_merge: true, allow_merge_commit: true, allow_rebase_merge: false, delete_branch_on_merge: true } },
+    'repos/o/r/rules/branches/main': { status: 200, body: [{ type: 'deletion' }, { type: 'non_fast_forward' }, { type: 'pull_request', parameters: { required_review_thread_resolution: false } }, { type: 'required_status_checks' }, { type: 'code_scanning' }, { type: 'required_linear_history' }] },
+    'repos/o/r/private-vulnerability-reporting': { status: 200, body: { enabled: true } },
+    'repos/o/r/actions/permissions/workflow': { status: 200, body: { default_workflow_permissions: 'write' } },
+    'repos/o/r/actions/permissions/fork-pr-contributor-approval': { status: 403, body: null },
+    'repos/o/r/environments': { status: 200, body: { environments: [{ name: 'npm', deployment_branch_policy: null }] } },
+    'repos/o/r/code-scanning/analyses?per_page=1&tool_name=CodeQL': { status: 404, body: null },
+    'repos/o/r/contents/renovate.json?ref=main': { status: 200, body: {} },
+  };
+  const read = (path) => replies[path] ?? { status: 404, body: null };
+  const found = Object.fromEntries(auditRepo('o/r', read).map((f) => [f.check, f.status]));
+  assert.deepEqual(found, {
+    'ruleset.deletion': 'ok',
+    'ruleset.non_fast_forward': 'ok',
+    'ruleset.pull_request': 'ok',
+    'ruleset.required_status_checks': 'ok',
+    'ruleset.code_scanning': 'ok',
+    'ruleset.required_linear_history': 'ok',
+    'ruleset.required_signatures': 'change',
+    'ruleset.pull_request.threads': 'change',
+    'merge.methods': 'change',
+    'merge.delete-branch': 'ok',
+    'security.secret_scanning': 'unread',
+    'security.secret_scanning_push_protection': 'unread',
+    'security.dependabot_security_updates': 'unread',
+    'security.alerts': 'unread',
+    'security.reporting': 'ok',
+    'actions.token': 'change',
+    'actions.fork-approval': 'unread',
+    'environments.npm': 'change',
+    codeql: 'change',
+    dependencies: 'ok',
+    release: 'note',
+  });
+});

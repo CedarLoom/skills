@@ -1,6 +1,6 @@
 ---
 name: maintain
-description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs, or a review of every file and feature. Use when asked, on a clean working tree; a pass nobody can answer audits only."
+description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI, forge and docs, or a review of every file and feature. Use when asked, on a clean working tree; a pass nobody can answer audits only."
 disable-model-invocation: true
 argument-hint: "[full | incremental <categories, paths> | targeted <problem> | recurring | resume | review [<repositories>] [to <report folder>]] [audit-only] [conservative | balanced | extensive] [once | <n> passes | converge]"
 metadata:
@@ -35,6 +35,7 @@ Run each one the mode selects and the repository supports; read a reference file
 - `performance`: measured hot paths: [performance.md](references/performance.md).
 - `hardening`: security and reliability: [hardening.md](references/hardening.md).
 - `build`: build, tooling and CI: [build.md](references/build.md).
+- `forge`: rulesets, checks, scanning, updates and releases of a repository or owner, changes as code: [forge.md](references/forge.md).
 - `docs`: check documentation claims against the code for drift (run the `audit` skill with target `drift`, when installed).
 - `instructions`: check instruction files, skills, hooks and agent configs (run the `audit` skill with target `instructions`, when installed). Where your agent notes name a skill audit command, run it too.
 - `tests`, last because it is the longest: speed, flakiness and a mutation audit: [test-audit.md](references/test-audit.md). It sets the time and memory bounds for the run.
@@ -54,7 +55,7 @@ A tool that is missing and cannot be installed is not a failed pass: do that par
 - After approved changes, the next pass re-inspects the components they touched (their ledger entries go stale) and what they may expose: a dependency or test left without purpose.
 - Stop when the scope is covered and a pass finds nothing worth its risk, the budget is spent, or what remains needs the user's approval.
 
-Never, without the user's yes for that item: change intended behavior or a public contract, architecture, persistent data or a security boundary; remove supported functionality that only looks unused; rewrite a stable module; make a change that cannot be undone. Never: remove or weaken a meaningful test or check to improve a metric, hide an error, weaken a security control, add a dependency or abstraction nobody needs, edit generated or vendored files instead of their source, churn formatting or style, add features, or call fewer lines or tests a gain without the value they bought.
+Never, without the user's yes for that item: change intended behavior or a public contract, architecture, persistent data or a security boundary; remove supported functionality that only looks unused; rewrite a stable module; make a change that cannot be undone; apply a live forge setting. Never: remove or weaken a meaningful test or check to improve a metric, hide an error, weaken a security control, add a dependency or abstraction nobody needs, edit generated or vendored files instead of their source, churn formatting or style, add features, or call fewer lines or tests a gain without the value they bought.
 
 ## Report
 
