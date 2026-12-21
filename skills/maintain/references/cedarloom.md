@@ -12,3 +12,7 @@ Load this reference only when the session reports `CedarLoom: active` (or `CEDAR
 
 - When fanning out independent components or categories to read-only subagents, use the `light` model role from the SessionStart model line (`cedarloom:research`).
 - While CedarLoom `away` mode is active, run `audit-only` without prompting for missing settings.
+
+## Forge settings
+
+CedarLoom's guard refuses a session's writes to repository and organization settings, rulesets, environments and secrets, so the `forge` category never applies a setting itself there, even after a yes. It opens the pull request with the settings as code, and the pull request body names the command or the apply workflow the user runs.
