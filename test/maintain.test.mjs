@@ -459,7 +459,7 @@ test('forge: a gap is a change, and a read the login cannot make is unread, neve
 
 test('forge: an owner audits its own sources by name, and a failed read stays unread', async () => {
   const { auditOwner } = await import('../skills/maintain/scripts/forge.mts');
-  const repo = (name) => ({ status: 200, body: { default_branch: 'main', private: true, permissions: { admin: true }, allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, delete_branch_on_merge: true, security_and_analysis: {} } });
+  const repo = () => ({ status: 200, body: { default_branch: 'main', private: true, permissions: { admin: true }, allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, delete_branch_on_merge: true, security_and_analysis: {} } });
   const replies = {
     'users/o': { status: 200, body: { type: 'Organization' } },
     'orgs/o': { status: 200, body: { two_factor_requirement_enabled: true, default_repository_permission: 'write' } },

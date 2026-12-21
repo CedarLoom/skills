@@ -103,7 +103,7 @@ export function auditRepo(repo: string, read: Read): Finding[] {
   if (environments.status !== 200) unread('environments', environments);
   else {
     const list = field(environments.body, 'environments');
-    const envs = (Array.isArray(list) ? list.filter(isJson) : []).sort((a, b) => String(a['name']).localeCompare(String(b['name'])));
+    const envs = (Array.isArray(list) ? list.filter(isJson) : []).sort((a, b) => (String(a['name']) < String(b['name']) ? -1 : 1));
     for (const env of envs) {
       const limited = field(env, 'deployment_branch_policy', 'protected_branches') === true || field(env, 'deployment_branch_policy', 'custom_branch_policies') === true;
       add(`environments.${String(env['name'])}`, limited ? 'ok' : 'change', limited ? 'deploys from chosen branches only' : 'limit the branches that deploy here, so its secrets reach no pull request branch');
