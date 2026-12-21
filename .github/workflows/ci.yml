@@ -3,13 +3,14 @@ name: CI
 # One required check: `check`. The shared gates and CodeQL come from LandinHaus/workflows; the jobs below are this
 # repository's own.
 on:
+  # CodeQL only: the merge queue has tested the merged tree.
   push:
     branches: [main]
   pull_request:
     types: [opened, reopened, synchronize]
   merge_group:
   schedule:
-    - cron: '37 5 * * 1' # Monday 05:37, CodeQL and zizmor on unchanged code
+    - cron: '7 4 * * 1' # Monday 04:07, CodeQL and zizmor on unchanged code
       timezone: Europe/Berlin
 
 permissions: {}
@@ -20,19 +21,23 @@ concurrency:
 
 jobs:
   gates:
+    if: ${{ github.event_name != 'push' }}
     permissions: { contents: read, pull-requests: read }
-    uses: LandinHaus/workflows/.github/workflows/gates.yml@9dc07bb8bfc8eb37087a3ee9f9bc2ba8ec3aeca0 # v0.14.1
+    uses: LandinHaus/workflows/.github/workflows/gates.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
     with:
       pr-title-subject-pattern: ^[^\u2014\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\uD83C-\uD83E]+$
   codeql:
+    # Not in the merge group: the code scanning rule does not gate it, and the push run scans the merged tree.
+    if: ${{ github.event_name != 'merge_group' }}
     permissions: { security-events: write, contents: read, actions: read }
-    uses: LandinHaus/workflows/.github/workflows/codeql.yml@9dc07bb8bfc8eb37087a3ee9f9bc2ba8ec3aeca0 # v0.14.1
+    uses: LandinHaus/workflows/.github/workflows/codeql.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
     with:
       languages: '["actions", "javascript-typescript"]'
       queries: security-and-quality
   # REUSE, the core checks and import boundary, and the plugin validation in one runner: one checkout and one Node.js
   # setup instead of two.
   checks:
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -69,11 +74,12 @@ jobs:
         run: node --test .github/scripts/plugin-install.test.mjs
 
   tests:
+    if: ${{ github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
         # 22.18.0 is the lowest Node.js that strips TypeScript types by default.
-        # a pull request runs the newest Node.js only; the merge queue, the push to main and the weekly run run both
+        # a pull request runs the newest Node.js only; the merge queue and the weekly run run both
         node: ${{ fromJSON(github.event_name == 'pull_request' && '["26.13.0"]' || '["26.13.0", "22.18.0"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -93,6 +99,7 @@ jobs:
         run: node --test test/*.test.mjs
 
   pack:
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -124,7 +131,7 @@ jobs:
           fi
 
   check:
-    if: always()
+    if: ${{ always() && github.event_name != 'push' }}
     needs: [gates, checks, tests, pack]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -132,3 +139,10 @@ jobs:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
+  failure-issue:
+    needs: [check, codeql]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') }}
