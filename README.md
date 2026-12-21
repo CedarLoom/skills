@@ -12,7 +12,7 @@ One plugin, `cedarloom-skills`, carries every skill and the kaizen mishap hook. 
 - **Codex:** `codex plugin marketplace add CedarLoom/skills@stable && codex plugin add cedarloom-skills@cedarloom-skills`
 - **Antigravity:** `agy plugin install https://github.com/CedarLoom/skills/tree/stable`
 - **GitHub Copilot CLI:** `copilot plugin marketplace add CedarLoom/skills && copilot plugin install cedarloom-skills@cedarloom-skills`
-- **OpenCode / Node.js:** `npm install @cedarloom/skills`, then add its `skills` folder to `skills` in `opencode.json` ([OpenCode skills](https://opencode.ai/docs/skills)); with CedarLoom, the `cedarloom` plugin registers them.
+- **OpenCode:** `npm install @cedarloom/skills`, then add its `skills` folder to `skills` in `opencode.json` ([OpenCode skills](https://opencode.ai/docs/skills)); with CedarLoom, the `cedarloom` plugin registers them.
 
 ## Quick start
 
