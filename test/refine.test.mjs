@@ -9,9 +9,7 @@ import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
 import { packageRoot, referencePath, skillPath } from '../lib/index.mts';
 import {
   BadInput,
-  buildTrackerCommands,
   detectMode,
-  parseTicketRef,
   readyCheck,
 } from '../skills/refine/scripts/refine.mts';
 
@@ -60,7 +58,6 @@ test('refine.mts --help exits 0 and prints usage without cedarloom on PATH', () 
   const r = runRefineCli(REFINE_SCRIPT, ['--help']);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Usage: node refine\.mts ready-check/);
-  assert.match(r.stdout, /node refine\.mts tracker/);
   assert.match(r.stdout, /node refine\.mts mode/);
 });
 
@@ -198,107 +195,6 @@ test('readyCheck enforces word cap, risk class values, hygiene rules and allowed
   assert.equal(readyCheck(multiTrackerLinks).ok, true);
 });
 
-test('parseTicketRef and buildTrackerCommands cover gh, glab, tea, fj, az, acli, Linear and pasted text', () => {
-  // GitHub
-  const ghRef = parseTicketRef('https://github.com/CedarLoom/skills/issues/8');
-  assert.equal(ghRef.tracker, 'gh');
-  assert.equal(ghRef.repo, 'CedarLoom/skills');
-  assert.equal(ghRef.number, 8);
-  const ghPlan = buildTrackerCommands(ghRef, { bodyFile: '/tmp/body.md', title: 'Refine', blocker: '7' });
-  assert.equal(ghPlan.commands.length, 4);
-  assert.deepEqual(ghPlan.commands[0].args, ['issue', 'view', '8', '--repo', 'CedarLoom/skills', '--json', 'number,title,body,state,labels,comments,url']);
-  assert.deepEqual(ghPlan.commands[1].args, ['issue', 'edit', '8', '--repo', 'CedarLoom/skills', '--body-file', '/tmp/body.md', '--title', 'Refine']);
-  assert.deepEqual(ghPlan.commands[2].args, ['issue', 'create', '--repo', 'CedarLoom/skills', '--title', 'Refine', '--body-file', '/tmp/body.md']);
-  assert.deepEqual(ghPlan.commands[3].args, ['api', '-X', 'POST', 'repos/CedarLoom/skills/issues/8/dependencies/blocked_by', '-F', 'issue_id=<blocker-issue-id>']);
-  assert.match(ghPlan.commands[3].note ?? '', /repos\/CedarLoom\/skills\/issues\/7/);
-
-  // Self-hosted GitHub Enterprise
-  const gheRef = parseTicketRef('https://github.corp.example/org/app/issues/3');
-  const gheBlock = buildTrackerCommands(gheRef, { action: 'block', blocker: '2' });
-  assert.ok(gheBlock.commands[0].args.includes('--hostname'));
-  assert.ok(gheBlock.commands[0].args.includes('github.corp.example'));
-
-  // GitLab (nested group)
-  const glRef = parseTicketRef('https://gitlab.com/acme/platform/api/-/issues/19');
-  assert.equal(glRef.tracker, 'glab');
-  assert.equal(glRef.repo, 'acme/platform/api');
-  const glEdit = buildTrackerCommands(glRef, { action: 'edit', bodyFile: '/tmp/gl.md' });
-  assert.deepEqual(glEdit.commands[0].args, ['issue', 'update', '19', '--repo', 'acme/platform/api', '--description-file', '/tmp/gl.md']);
-  const glCreate = buildTrackerCommands(glRef, { action: 'create', title: 'Split', bodyFile: '/tmp/gl.md' });
-  assert.deepEqual(glCreate.commands[0].args, ['issue', 'create', '--repo', 'acme/platform/api', '--title', 'Split', '--description-file', '/tmp/gl.md']);
-  const glBlock = buildTrackerCommands(glRef, { action: 'block', blocker: '18' });
-  assert.equal(glBlock.commands[0].program, 'glab');
-  assert.ok(glBlock.commands[0].args.includes('projects/acme%2Fplatform%2Fapi/issues/19/links'));
-  assert.ok(glBlock.commands[0].args.includes('link_type=is_blocked_by'));
-
-  // Gitea (tea) and Forgejo (fj)
-  const teaRef = parseTicketRef('https://gitea.com/org/repo/issues/5');
-  assert.equal(teaRef.tracker, 'tea');
-  assert.equal(buildTrackerCommands(teaRef, { action: 'view' }).commands[0].program, 'tea');
-
-  const fjRef = parseTicketRef('https://codeberg.org/org/repo/issues/11');
-  assert.equal(fjRef.tracker, 'fj');
-  const fjEdit = buildTrackerCommands(fjRef, { action: 'edit', bodyFile: '/tmp/b.md' });
-  assert.deepEqual(fjEdit.commands[0].args, ['issue', 'edit', '11', '--repo', 'org/repo', '--body-file', '/tmp/b.md']);
-
-  // Azure DevOps (az)
-  const azRef = parseTicketRef('https://dev.azure.com/contoso/core/_workitems/edit/77');
-  assert.equal(azRef.tracker, 'az');
-  assert.equal(azRef.orgUrl, 'https://dev.azure.com/contoso');
-  assert.equal(azRef.project, 'core');
-  const azBlock = buildTrackerCommands(azRef, { action: 'block', blocker: '70' });
-  assert.equal(azBlock.commands[0].program, 'az');
-  assert.ok(azBlock.commands[0].args.includes('Predecessor'));
-  assert.ok(azBlock.commands[0].args.includes('70'));
-
-  const abRef = parseTicketRef('AB#88');
-  assert.equal(abRef.tracker, 'az');
-  assert.equal(abRef.number, 88);
-
-  // Jira (acli)
-  const jiraRef = parseTicketRef('https://acme.atlassian.net/browse/ENG-101');
-  assert.equal(jiraRef.tracker, 'acli');
-  assert.equal(jiraRef.key, 'ENG-101');
-  const jiraBlock = buildTrackerCommands(jiraRef, { action: 'block', blocker: 'ENG-99' });
-  assert.deepEqual(jiraBlock.commands[0].args, ['jira', 'workitem', 'link', 'create', '--out', 'ENG-99', '--in', 'ENG-101', '--type', 'Blocks']);
-  const jiraBlockUrl = buildTrackerCommands(jiraRef, { action: 'block', blocker: 'https://acme.atlassian.net/browse/ENG-98' });
-  assert.deepEqual(jiraBlockUrl.commands[0].args, ['jira', 'workitem', 'link', 'create', '--out', 'ENG-98', '--in', 'ENG-101', '--type', 'Blocks']);
-  const jiraBlockInt = buildTrackerCommands(jiraRef, { action: 'block', blocker: '97' });
-  assert.deepEqual(jiraBlockInt.commands[0].args, ['jira', 'workitem', 'link', 'create', '--out', 'ENG-97', '--in', 'ENG-101', '--type', 'Blocks']);
-
-  // Linear URL and pasted text
-  const linearRef = parseTicketRef('https://linear.app/acme/issue/ENG-55/add-refine');
-  assert.equal(linearRef.tracker, 'pasted');
-  assert.equal(linearRef.platform, 'linear');
-  assert.deepEqual(buildTrackerCommands(linearRef).commands, []);
-
-  const pastedRef = parseTicketRef('Raw ticket:\nFix login redirect bug');
-  assert.equal(pastedRef.tracker, 'pasted');
-  assert.deepEqual(buildTrackerCommands(pastedRef).commands, []);
-});
-
-test('parseTicketRef rejects unsafe URLs, traversal, flag injection and mismatched hints', () => {
-  for (const bad of [
-    'http://github.com/a/b/issues/1',
-    'https://user:secret@github.com/a/b/issues/1',
-    'https://github.com/owner/repo/issues/1%ZZ',
-    '../evil/repo#1',
-    'a/..#1',
-    '--flag#1',
-    'owner/repo#0',
-    'not-a-ticket',
-  ]) {
-    assert.throws(() => parseTicketRef(bad), BadInput, bad);
-  }
-  assert.throws(() => parseTicketRef('https://github.com/a/b/issues/1', 'acli'), BadInput);
-  assert.throws(() => parseTicketRef('PROJ-12', 'gh'), BadInput);
-  assert.throws(() => parseTicketRef('hello world', 'gh'), BadInput);
-  assert.throws(() => parseTicketRef('pasted', 'gh'), BadInput);
-  assert.throws(() => parseTicketRef('', 'gh'), BadInput);
-  assert.throws(() => buildTrackerCommands(parseTicketRef('owner/repo#8'), { action: 'block', blocker: 'not a ref' }), BadInput);
-  assert.throws(() => buildTrackerCommands(parseTicketRef('owner/repo#8'), { action: 'block', blocker: 'pasted' }), BadInput);
-});
-
 test('isolated copy of refine skill runs standalone without repository lib/ or cedarloom on PATH', () => {
   withTempDir('refine-isolated-', (dir) => {
     const isolated = join(dir, 'refine');
@@ -323,12 +219,6 @@ test('isolated copy of refine skill runs standalone without repository lib/ or c
     assert.equal(failRes.status, 1, failRes.stderr);
     const failJson = JSON.parse(failRes.stdout);
     assert.equal(failJson.ok, false);
-
-    const trackerRes = runRefineCli(script, ['tracker', 'CedarLoom/skills#8', '--action', 'view', '--json'], { cwd: dir, pathEnv: '' });
-    assert.equal(trackerRes.status, 0, trackerRes.stderr);
-    const trackerJson = JSON.parse(trackerRes.stdout);
-    assert.equal(trackerJson.ref.tracker, 'gh');
-    assert.equal(trackerJson.commands[0].program, 'gh');
 
     const modeRes = runRefineCli(script, ['mode', '--json'], { cwd: dir, pathEnv: '' });
     assert.equal(modeRes.status, 0, modeRes.stderr);
