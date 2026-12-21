@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// The forge category's read of a GitHub repository or owner against the recommended setup (forge.md). It only reads: every call is a GET through `gh api` with your gh login.
+// The forge is where your code is hosted and its rules live (GitHub, GitLab, Gitea, Forgejo or Azure DevOps). This script reads how a GitHub repository or owner is set up there and compares it with the recommended setup (forge.md).
+// It only reads: every call is a GET through `gh api` with your gh login.
 // Usage: node forge.mts <owner/repo | owner> [--json]
 // An owner audits its organization settings (none for a user account), then each of its repositories that is neither archived nor a fork, by name.
 // Each check prints ok, change (a suggestion, with its reason), note (worth a look, nothing required) or unread (the login cannot read it: never counted as ok).
