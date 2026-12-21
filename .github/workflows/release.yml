@@ -2,7 +2,7 @@ name: Release
 
 # Lockstep release-please workflow: keeps one release pull request open on main, creates the
 # GitHub Release on v<x.y.z>, pushes the plugin's `<plugin>--v<x.y.z>` tag, fast-forwards `stable`,
-# publishes `@cedarloom/skills` to npm via OIDC trusted publishing (the tarball is built first, in a job without that identity), and then asks CedarLoom/cedarloom to move its skills pin
+# publishes `@cedarloom/skills` to npm via OIDC trusted publishing (the tarball is built first, in a job without that identity; the npm job publishes it from the `npm` environment the trusted publisher names, on main only), and then asks CedarLoom/cedarloom to move its skills pin
 # (its workflow Skills pin; its hourly schedule is the fallback).
 on:
   push:
@@ -58,6 +58,7 @@ jobs:
       - name: Build the package tarball
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/package"
           npm pack --pack-destination "$RUNNER_TEMP/package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -67,7 +68,8 @@ jobs:
 
   release:
     needs: build
-    if: github.repository == 'CedarLoom/skills'
+    # Only main releases: a dispatch on another ref creates no release, tag or stable move that no later run could publish.
+    if: ${{ github.repository == 'CedarLoom/skills' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -137,12 +139,13 @@ jobs:
     needs: [release, build]
     if: ${{ github.repository == 'CedarLoom/skills' && needs.release.outputs.version != '' }}
     runs-on: ubuntu-latest
+    # The npm trusted publisher names this environment, whose branch policy also limits it to main.
+    environment: npm
     timeout-minutes: 10
     concurrency:
       group: ${{ github.workflow }}-npm-${{ github.sha }}
       cancel-in-progress: false
     permissions:
-      contents: read
       id-token: write
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
