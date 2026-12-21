@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +14,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { validateRepoManifests } from '../.github/scripts/manifests.mjs';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
-import { GIT, NO_FSMONITOR, gitEnv, gitOptions } from '../lib/git.mts';
+import { gitEnv } from '../lib/git.mts';
 import {
   BadInput,
   layout,
@@ -177,26 +175,6 @@ Reply \`ok\` to accept all decisions, or \`override D1: ...\` to change any deci
 
 const SHORT_Q = '{{n}} {{question}}{{#options}} {{key}}={{text}}{{/options}} -> {{recommended}} ({{confidence}})';
 
-const CUSTOM_FORMAT = `<!-- Team layout: compact headings. -->
-## Summary ({{decisionCount}} settled, {{questionCount}} open)
-{{summary}}
-
-{{#hasDecisions}}
-### Settled
-{{#decisions}}
-* {{id}} {{title}}: {{decision}} [{{confidence}}]
-{{/decisions}}
-{{/hasDecisions}}
-
-{{#hasQuestions}}
-### Open
-{{#questions}}
-Q{{n}} {{question}} | {{#options}}{{key}}={{text}}; {{/options}}-> {{recommended}} [{{confidence}}]
-{{/questions}}
-{{/hasQuestions}}
-Reply: {{answer}}
-`;
-
 function withTemp(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'shape-'));
   try {
@@ -224,13 +202,8 @@ function writeAt(file, text) {
   writeFileSync(file, text);
 }
 
-function initGit(work) {
-  assert.ok(GIT, 'git binary must be available');
-  execFileSync(GIT, [...NO_FSMONITOR, '-C', work, 'init', '-q'], { ...gitOptions(), stdio: 'ignore' });
-}
-
 function runShape(args, { cwd, home, config, script = SCRIPT }) {
-  // Empty PATH: no cedarloom; shape.mts finds git by absolute path.
+  // Empty PATH: no cedarloom.
   const env = { ...gitEnv(process.env), PATH: '', HOME: home, XDG_CONFIG_HOME: config };
   return spawnSync(process.execPath, [script, ...args], {
     cwd,
@@ -270,16 +243,11 @@ test('render produces exact bulk output for decisions + questions, render-only, 
   });
 });
 
-test('resolve defaults to shipped templates, presets, and format', () => {
+test('resolve defaults to shipped templates and format', () => {
   withTemp(({ home, config, work }) => {
     const r = runShape(['resolve', '--json'], { cwd: work, home, config });
     assert.equal(r.status, 0, r.stderr);
     const data = JSON.parse(r.stdout);
-    assert.equal(data.preset, null);
-    assert.deepEqual(data.presets, {
-      full: ['general', 'architecture', 'tickets'],
-      quick: ['general'],
-    });
     assert.equal(data.format.source, 'shipped');
     assert.deepEqual(
       data.templates.map((t) => [t.name, t.source]),
@@ -295,155 +263,47 @@ test('resolve defaults to shipped templates, presets, and format', () => {
   });
 });
 
-test('precedence: CLI > project config/files > user config/files > shipped defaults', () => {
+test('--format takes a custom format file for resolve and render', () => {
   withTemp(({ dir, home, config, work, fullInput }) => {
-    initGit(work);
-    const sub = join(work, 'src/nested');
-    mkdirSync(sub, { recursive: true });
+    const formatPath = join(dir, 'custom-format.md');
+    writeAt(formatPath, `<!-- Team layout. -->\nCUSTOM-MARKER {{summary}}\n{{#questions}}\n${SHORT_Q}\n{{/questions}}\n`);
 
-    // User layer overrides default templates, adds a preset, overrides one shipped template, and sets format.
-    writeAt(join(config, 'cedarloom/shape/templates/architecture.md'), '# User Architecture\n');
-    writeAt(join(config, 'cedarloom/shape/templates/security.md'), '# User Security\n');
-    writeAt(join(config, 'cedarloom/shape/custom-user-format.md'), CUSTOM_FORMAT);
-    writeAt(
-      join(config, 'cedarloom/shape/config.json'),
-      JSON.stringify({
-        templates: ['general', 'architecture'],
-        presets: {
-          quick: ['general', 'security'],
-          sec: ['general', 'security'],
-        },
-        format: './custom-user-format.md',
-      }),
-    );
+    const res = runShape(['resolve', '--format', formatPath, '--json'], { cwd: work, home, config });
+    assert.equal(res.status, 0, res.stderr);
+    const { format } = JSON.parse(res.stdout);
+    assert.equal(format.source, 'cli');
+    assert.equal(format.path, formatPath);
 
-    const userRes = runShape(['resolve', '--json'], { cwd: sub, home, config });
-    assert.equal(userRes.status, 0, userRes.stderr);
-    const userJson = JSON.parse(userRes.stdout);
-    assert.deepEqual(
-      userJson.templates.map((t) => [t.name, t.source]),
-      [['general', 'shipped'], ['architecture', 'user']],
-    );
-    assert.equal(userJson.format.source, 'user');
-    assert.deepEqual(userJson.presets, {
-      full: ['general', 'architecture', 'tickets'],
-      quick: ['general', 'security'],
-      sec: ['general', 'security'],
-    });
-
-    // Project layer overrides user templates, merges presets, overrides architecture, and project format.md beats user config format.
-    writeAt(join(work, '.cedarloom/shape/templates/architecture.md'), '# Project Architecture\n');
-    writeAt(join(work, '.cedarloom/shape/templates/perf.md'), '# Project Perf\n');
-    writeAt(join(work, '.cedarloom/shape/format.md'), `{{summary}}\n{{#questions}}\n${SHORT_Q}\n{{/questions}}\n`);
-    writeAt(
-      join(work, '.cedarloom/shape/config.json'),
-      JSON.stringify({
-        templates: ['general', 'architecture', 'perf'],
-        presets: {
-          quick: ['general'],
-          deep: ['general', 'architecture', 'security', 'perf', 'tickets'],
-        },
-      }),
-    );
-    // User format path replaced with an unreadable directory: never reached once project format.md applies.
-    rmSync(join(config, 'cedarloom/shape/custom-user-format.md'));
-    mkdirSync(join(config, 'cedarloom/shape/custom-user-format.md'));
-
-    const projRes = runShape(['resolve', '--json'], { cwd: sub, home, config });
-    assert.equal(projRes.status, 0, projRes.stderr);
-    const projJson = JSON.parse(projRes.stdout);
-    assert.deepEqual(
-      projJson.templates.map((t) => [t.name, t.source]),
-      [['general', 'shipped'], ['architecture', 'project'], ['perf', 'project']],
-    );
-    assert.equal(projJson.format.source, 'project');
-    assert.equal(projJson.templates[1].content, '# Project Architecture\n');
-    // Merged presets preserve user's `sec`, override `quick`, keep shipped `full`, add `deep`.
-    assert.deepEqual(projJson.presets, {
-      deep: ['general', 'architecture', 'security', 'perf', 'tickets'],
-      full: ['general', 'architecture', 'tickets'],
-      quick: ['general'],
-      sec: ['general', 'security'],
-    });
-
-    // Project config.json `format` beats project `format.md`, including a relative path elsewhere inside the repo.
-    writeAt(join(work, 'docs/team-format.md'), CUSTOM_FORMAT);
-    writeAt(
-      join(work, '.cedarloom/shape/config.json'),
-      JSON.stringify({
-        templates: ['general', 'architecture', 'perf'],
-        format: '../../docs/team-format.md',
-        presets: {
-          deep: ['general', 'architecture', 'security', 'perf', 'tickets'],
-        },
-      }),
-    );
-    const projCfgFmt = runShape(['resolve', '--json'], { cwd: sub, home, config });
-    assert.equal(projCfgFmt.status, 0, projCfgFmt.stderr);
-    const projCfgJson = JSON.parse(projCfgFmt.stdout);
-    assert.equal(projCfgJson.format.source, 'project');
-    assert.equal(projCfgJson.format.path, realpathSync(join(work, 'docs/team-format.md')));
-
-    // CLI --format overrides project config format (and supports shorthand fragment).
-    const inlineFile = join(dir, 'inline.md');
-    writeAt(inlineFile, SHORT_Q);
-    const cliRender = runShape(['render', fullInput, '--format', inlineFile], { cwd: sub, home, config });
-    assert.equal(cliRender.status, 0, cliRender.stderr);
-    assert.match(cliRender.stdout, /1 Split the ticket\? yes=Two tickets, parser first no=One ticket, drop docs item -> yes \(high\)/);
-    assert.match(cliRender.stdout, /## Decisions made \(1\)/);
+    const rendered = runShape(['render', '--format', formatPath, fullInput], { cwd: work, home, config });
+    assert.equal(rendered.status, 0, rendered.stderr);
+    assert.match(rendered.stdout, /CUSTOM-MARKER /);
+    assert.notEqual(rendered.stdout, FULL_OUTPUT);
   });
 });
 
-test('presets, --templates, --add-template, and --omit-template compose deterministically', () => {
+test('--templates takes shipped names and files, keeps distinct files of one name, and refuses a missing or empty entry', () => {
   withTemp(({ dir, home, config, work }) => {
     const extraPath = join(dir, 'custom-extra.md');
     writeAt(extraPath, '# Custom Extra\n');
 
-    const rPreset = runShape(['resolve', '--preset', 'quick', '--json'], { cwd: work, home, config });
-    assert.equal(rPreset.status, 0, rPreset.stderr);
-    const jPreset = JSON.parse(rPreset.stdout);
-    assert.equal(jPreset.preset, 'quick');
-    assert.deepEqual(jPreset.templates.map((t) => t.name), ['general']);
-
-    const rComposed = runShape(
-      ['resolve', '--preset', 'full', '--omit-template', 'tickets', '--add-template', extraPath, '--add-template', 'general', '--json'],
-      { cwd: work, home, config },
-    );
-    assert.equal(rComposed.status, 0, rComposed.stderr);
-    const jComposed = JSON.parse(rComposed.stdout);
-    // `general` is not duplicated; `tickets` is omitted; `custom-extra` is appended from CLI.
-    assert.deepEqual(
-      jComposed.templates.map((t) => [t.name, t.source]),
-      [['general', 'shipped'], ['architecture', 'shipped'], ['custom-extra', 'cli']],
-    );
-
     const rExplicit = runShape(['resolve', '--templates', `tickets,${extraPath}`, '--json'], { cwd: work, home, config });
     assert.equal(rExplicit.status, 0, rExplicit.stderr);
     assert.deepEqual(
-      JSON.parse(rExplicit.stdout).templates.map((t) => t.name),
-      ['tickets', 'custom-extra'],
+      JSON.parse(rExplicit.stdout).templates.map((t) => [t.name, t.source]),
+      [['tickets', 'shipped'], ['custom-extra', 'cli']],
     );
 
     // Distinct files sharing basename `general` both stay active; consecutive spaces in paths are preserved.
     const spacedPath = join(dir, 'my  docs/general.md');
     writeAt(spacedPath, '# Custom General\n');
-    const rSameBase = runShape(
-      ['resolve', '--templates', spacedPath, '--add-template', 'general', '--json'],
-      { cwd: work, home, config },
-    );
+    const rSameBase = runShape(['resolve', '--templates', `${spacedPath},general,general`, '--json'], { cwd: work, home, config });
     assert.equal(rSameBase.status, 0, rSameBase.stderr);
-    const jSameBase = JSON.parse(rSameBase.stdout);
     assert.deepEqual(
-      jSameBase.templates.map((t) => [t.name, t.source]),
+      JSON.parse(rSameBase.stdout).templates.map((t) => [t.name, t.source]),
       [['general', 'cli'], ['general', 'shipped']],
     );
 
-    // Invalid combinations exit 2.
     for (const [args, pattern] of [
-      [['resolve', '--preset', 'quick', '--templates', 'general'], /either --preset or --templates/],
-      [['resolve', '--preset', 'nonexistent'], /preset "nonexistent" not found/],
-      [['resolve', '--preset', 'toString'], /preset "toString" not found/],
-      [['resolve', '--preset', 'quick', '--omit-template', 'general'], /at least one template is required/],
       [['resolve', '--templates', 'missing-name'], /template "missing-name" not found/],
       [['resolve', '--templates', 'general,,tickets'], /comma-separated list of non-empty/],
     ]) {
@@ -451,91 +311,6 @@ test('presets, --templates, --add-template, and --omit-template compose determin
       assert.equal(bad.status, 2, `expected exit 2 for ${args.join(' ')}, got ${bad.status}: ${bad.stderr}`);
       assert.match(bad.stderr, pattern);
     }
-  });
-});
-
-test('project boundary security refuses symlinks and .. paths escaping the repository root', () => {
-  withTemp(({ dir, home, config, work, fullInput }) => {
-    initGit(work);
-    const outsideFormat = join(dir, 'outside-format.md');
-    const outsideTemplate = join(dir, 'outside-template.md');
-    const outsideConfig = join(dir, 'outside-config.json');
-    writeAt(outsideFormat, CUSTOM_FORMAT);
-    writeAt(outsideTemplate, '# Outside\n');
-    writeAt(outsideConfig, JSON.stringify({ templates: ['general'] }));
-
-    // 1. Symlink at .cedarloom/shape/format.md escaping repo.
-    mkdirSync(join(work, '.cedarloom/shape'), { recursive: true });
-    symlinkSync(outsideFormat, join(work, '.cedarloom/shape/format.md'));
-    const rFmtLink = runShape(['render', fullInput], { cwd: work, home, config });
-    assert.equal(rFmtLink.status, 2);
-    assert.match(rFmtLink.stderr, /leads outside the project/);
-    rmSync(join(work, '.cedarloom/shape/format.md'));
-
-    // 2. Dangling symlink at .cedarloom/shape/format.md pointing outside repo.
-    symlinkSync(join(dir, 'missing-outside.md'), join(work, '.cedarloom/shape/format.md'));
-    const rDangling = runShape(['render', fullInput], { cwd: work, home, config });
-    assert.equal(rDangling.status, 2);
-    assert.match(rDangling.stderr, /leads outside the project/);
-    rmSync(join(work, '.cedarloom/shape/format.md'));
-
-    // 3. Symlink at .cedarloom/shape/config.json escaping repo.
-    symlinkSync(outsideConfig, join(work, '.cedarloom/shape/config.json'));
-    const rCfgLink = runShape(['resolve'], { cwd: work, home, config });
-    assert.equal(rCfgLink.status, 2);
-    assert.match(rCfgLink.stderr, /leads outside the project/);
-    rmSync(join(work, '.cedarloom/shape/config.json'));
-
-    // 4. Symlink at .cedarloom/shape/templates/general.md escaping repo.
-    mkdirSync(join(work, '.cedarloom/shape/templates'), { recursive: true });
-    symlinkSync(outsideTemplate, join(work, '.cedarloom/shape/templates/general.md'));
-    const rTplLink = runShape(['resolve'], { cwd: work, home, config });
-    assert.equal(rTplLink.status, 2);
-    assert.match(rTplLink.stderr, /leads outside the project/);
-    rmSync(join(work, '.cedarloom/shape/templates/general.md'));
-
-    // 5. `..` escape in project config.json format, templates, and presets, plus absolute path outside repo.
-    for (const cfg of [
-      { format: '../../../outside-format.md' },
-      { format: outsideFormat },
-      { templates: ['../../../outside-template.md'] },
-      { presets: { evil: ['../../../outside-template.md'] } },
-    ]) {
-      writeAt(join(work, '.cedarloom/shape/config.json'), JSON.stringify(cfg));
-      const r = runShape(['resolve'], { cwd: work, home, config });
-      assert.equal(r.status, 2, `expected exit 2 for ${JSON.stringify(cfg)}`);
-      assert.match(r.stderr, /leads outside the project/);
-    }
-    rmSync(join(work, '.cedarloom/shape'), { recursive: true, force: true });
-
-    // 6. Symlinked .cedarloom/shape directory escaping repo.
-    const outsideDir = join(dir, 'outside-shape-dir');
-    mkdirSync(outsideDir);
-    symlinkSync(outsideDir, join(work, '.cedarloom/shape'));
-    const rDirLink = runShape(['resolve'], { cwd: work, home, config });
-    assert.equal(rDirLink.status, 2);
-    assert.match(rDirLink.stderr, /leads outside the project/);
-    rmSync(join(work, '.cedarloom/shape'));
-
-    // 7. Dangling ancestor symlink at .cedarloom/shape pointing outside repo.
-    symlinkSync(join(dir, 'does-not-exist-outside'), join(work, '.cedarloom/shape'));
-    const rDanglingDir = runShape(['resolve'], { cwd: work, home, config });
-    assert.equal(rDanglingDir.status, 2);
-    assert.match(rDanglingDir.stderr, /leads outside the project/);
-    rmSync(join(work, '.cedarloom/shape'));
-
-    // 8. Circular symlink and non-directory parent exit 2 (never exit 1).
-    mkdirSync(join(work, '.cedarloom/shape'), { recursive: true });
-    symlinkSync(join(work, '.cedarloom/shape/format.md'), join(work, '.cedarloom/shape/format.md'));
-    const rLoop = runShape(['render', fullInput], { cwd: work, home, config });
-    assert.equal(rLoop.status, 2);
-    assert.match(rLoop.stderr, /circular symlink/);
-    rmSync(join(work, '.cedarloom/shape'), { recursive: true, force: true });
-
-    writeAt(join(work, '.cedarloom/shape'), 'not a directory');
-    const rNotDir = runShape(['resolve'], { cwd: work, home, config });
-    assert.equal(rNotDir.status, 2);
-    assert.match(rNotDir.stderr, /non-directory component/);
   });
 });
 
@@ -666,7 +441,6 @@ test('shape skill passes lint, documents placeholders and assets, and is package
   const skillText = readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8');
   assert.equal(readFrontMatter(skillText).fields.name, 'shape');
   for (const link of [
-    '(assets/config.json)',
     '(assets/format.md)',
     '(assets/templates/general.md)',
     '(assets/templates/architecture.md)',
@@ -674,8 +448,6 @@ test('shape skill passes lint, documents placeholders and assets, and is package
   ]) {
     assert.ok(skillText.includes(link), `SKILL.md must link ${link}`);
   }
-  assert.match(skillText, /\.cedarloom\/shape\//);
-  assert.match(skillText, /XDG_CONFIG_HOME:-~\/\.config\}\/cedarloom\/shape\//);
   assert.match(skillText, /question tool only when the user asks for it/);
   assert.match(skillText, /Render-only/);
 
@@ -721,7 +493,7 @@ test('refine and spec delegate bulk open decisions to shape in render-only mode'
 
   // Also test resolveConfig programmatic API directly in an isolated temp directory.
   withTemp(({ work, home, config }) => {
-    const resolved = resolveConfig({ cwd: work, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: config } });
+    const resolved = resolveConfig({ cwd: work });
     assert.equal(resolved.templates.length, 3);
   });
 });
