@@ -40,7 +40,8 @@
     "check": "node .github/scripts/check.mjs",
     "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "prepack": "node .github/scripts/build.mjs"
+    "prepack": "node .github/scripts/build.mjs",
+    "postpack": "node .github/scripts/build.mjs clean"
   },
   "devDependencies": {
     "@cedarloom/cli": "0.58.0",

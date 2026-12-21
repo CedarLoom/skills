@@ -121,11 +121,13 @@ jobs:
         run: |
           npm pack --dry-run
           npm pack --pack-destination "$RUNNER_TEMP"
-          mkdir -p "$RUNNER_TEMP/unpacked"
-          tar -xzf "$RUNNER_TEMP"/cedarloom-skills-*.tgz -C "$RUNNER_TEMP/unpacked"
-          test -f "$RUNNER_TEMP/unpacked/package/skills/kaizen/scripts/mishap.mts"
-          node "$RUNNER_TEMP/unpacked/package/skills/kaizen/scripts/mishap.mjs" --help > /dev/null
-          node "$RUNNER_TEMP/unpacked/package/skills/audit/scripts/lint.mjs" --help > /dev/null
+          # Under node_modules, as an npm consumer has it: Node strips no types there.
+          mkdir -p "$RUNNER_TEMP/unpacked/node_modules/@cedarloom/skills"
+          tar -xzf "$RUNNER_TEMP"/cedarloom-skills-*.tgz -C "$RUNNER_TEMP/unpacked/node_modules/@cedarloom/skills" --strip-components=1
+          pkg="$RUNNER_TEMP/unpacked/node_modules/@cedarloom/skills"
+          test -f "$pkg/skills/kaizen/scripts/mishap.mts"
+          node "$pkg/skills/kaizen/scripts/mishap.mjs" --help > /dev/null
+          node "$pkg/skills/audit/scripts/lint.mjs" --help > /dev/null
           if [ -n "$(git status --porcelain)" ]; then
             echo "::error::working tree is dirty after npm pack"
             git status --short

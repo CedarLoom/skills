@@ -13,7 +13,7 @@ The repository root is the plugin: each skill is a real folder in `skills/<name>
 
 ## Shared helpers
 
-`lib/` holds strict TypeScript helpers, which each skill's `scripts/lib/` copies byte for byte; the package exports no JavaScript:
+`lib/` holds strict TypeScript helpers, which each skill's `scripts/lib/` copies byte for byte; the package exports no JavaScript from `lib/`:
 
 - `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`).
 - `lib/help.mts`: standard `--help` usage output from a script's leading comment block.
