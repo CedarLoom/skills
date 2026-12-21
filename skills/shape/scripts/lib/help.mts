@@ -16,6 +16,8 @@ export function help(
   const head = lines.slice(lines[0]?.startsWith('#!') ? 1 : 0);
   const end = head.findIndex((line) => !line.startsWith('//'));
   const comment = head.slice(0, end < 0 ? head.length : end).map((line) => line.replace(/^\/\/ ?/, ''));
-  write(`${[...comment, more].filter(Boolean).join('\n')}\n`);
+  const text = [...comment, more].filter(Boolean).join('\n');
+  // The compiled script prints the command that runs where it sits (under node_modules Node strips no types).
+  write(`${url.endsWith('.mjs') ? text.replaceAll('.mts', '.mjs') : text}\n`);
   return true;
 }
