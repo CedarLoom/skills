@@ -135,9 +135,9 @@ jobs:
 
   npm:
     needs: [release, build]
-    if: ${{ github.repository == 'CedarLoom/skills' && needs.release.outputs.version != '' }}
+    if: ${{ github.repository == 'CedarLoom/skills' && github.ref == 'refs/heads/main' && needs.release.outputs.version != '' }}
     runs-on: ubuntu-latest
-    # The npm trusted publisher names this environment, which only main may deploy to.
+    # The npm trusted publisher names this environment, whose branch policy also limits it to main.
     environment: npm
     timeout-minutes: 10
     concurrency:
