@@ -17,7 +17,6 @@ import { fileURLToPath } from 'node:url';
 import { validateRepoManifests } from '../.github/scripts/manifests.mjs';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
 import { GIT, NO_FSMONITOR, gitEnv, gitOptions } from '../lib/git.mts';
-import { referencePath, skillPath } from '../lib/index.mts';
 import {
   BadInput,
   layout,
@@ -28,6 +27,8 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/shape');
+const skillPath = (skill) => join(ROOT, 'skills', skill);
+const referencePath = (skill, file) => join(skillPath(skill), 'references', file);
 const SCRIPT = join(SKILL_DIR, 'scripts/shape.mts');
 const DEFAULT_FORMAT = readFileSync(join(SKILL_DIR, 'assets/format.md'), 'utf8');
 

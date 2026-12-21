@@ -1,5 +1,5 @@
 // Standalone mishap log, local session-history summary and CedarLoom mode check.
-// Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>]
+// Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>] [--date <YYYY-MM-DD>] [--once]
 //        | list [--json] | top <n> [--status <list>] | status <slug> <status>
 //        | history [--since <n>h|<n>d|all|<date>] [--until <n>h|<n>d|<date>] [--agent claude|codex|antigravity] [--json]
 //        | mode [--json] | --help
@@ -88,7 +88,7 @@ node mishap.mts top <n> [--status <list>]
 node mishap.mts status <slug> <status>
   Sets the cause's Status line to proposed, accepted or declined with today's date (UTC), or to done keeping its accepted date,
   and changes nothing else in its file.
-node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>]
+node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>] [--date <YYYY-MM-DD>] [--once]
   A known slug gets one line "- <date> [<repo>] <who>: <cost>" under ## Seen and needs only --slug, --cost and --who.
   A new slug gets a short file <slug>.md (under ${MAX_FILE} bytes).
   --slug  lowercase words and hyphens other than readme, for example guard-refuses-shell-variable
@@ -98,6 +98,8 @@ node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --tex
   --text  up to two plain sentences a person understands without context
   --idea  optional, one line: a proposal only
   --repo  owner/repo, by default the clone's origin; none outside a clone (machine-wide)
+  --date  the day the cause happened (UTC, not in the future), by default today
+  --once  skips the Seen line when the file already holds the identical line
 node mishap.mts history [--since <period>] [--until <period>] [--agent claude|codex|antigravity] [--json]
   Summarizes local Claude Code, Codex and Antigravity session transcripts (default: last 7d).
   Emits aggregate counts only: never prompts, paths or command text.
@@ -245,7 +247,7 @@ function locked<T>(file: string, fn: () => T): T {
   }
 }
 
-function writeCause(entry: Entry, date: string, env: NodeJS.ProcessEnv = process.env): string {
+function writeCause(entry: Entry, date: string, once = false, env: NodeJS.ProcessEnv = process.env): string {
   const { slug, kind, cost, who, text, idea, repo } = entry;
   const dir = folder(env);
   const file = join(dir, `${slug}.md`);
@@ -283,6 +285,7 @@ function writeCause(entry: Entry, date: string, env: NodeJS.ProcessEnv = process
     }
     try {
       const existing = readFileSync(fd, 'utf8');
+      if (once && existing.split(/\r?\n/).includes(seen.slice(0, -1))) return `already seen: ${file}`;
       writeSync(fd, `${existing.endsWith('\n') ? '' : '\n'}${SEEN.test(existing) ? '' : '\n## Seen\n'}${seen}`);
     } finally {
       closeSync(fd);
@@ -302,6 +305,8 @@ function add(args: string[]): void {
       text: { type: 'string' },
       idea: { type: 'string' },
       repo: { type: 'string' },
+      date: { type: 'string' },
+      once: { type: 'boolean' },
     },
   });
   for (const [key, value] of Object.entries(values)) {
@@ -327,6 +332,12 @@ function add(args: string[]): void {
   if (who.trimStart().startsWith('[')) {
     throw new Refused('--who must not start with [: the repository goes in --repo');
   }
+  const date = values.date ?? today();
+  const day = new Date(`${date}T00:00:00Z`);
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date) {
+    throw new Refused('--date takes a day as YYYY-MM-DD');
+  }
+  if (date > today()) throw new Refused('--date must not be in the future (UTC)');
   const entry: Entry = {
     slug,
     cost,
@@ -336,7 +347,7 @@ function add(args: string[]): void {
     idea: values.idea,
     repo: values.repo ?? originRepo(process.cwd()),
   };
-  console.log(writeCause(entry, today()));
+  console.log(writeCause(entry, date, values.once));
 }
 
 type CauseSummary = {

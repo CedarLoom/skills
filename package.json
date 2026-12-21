@@ -5,28 +5,10 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.mts",
-      "import": "./dist/index.mjs"
-    },
-    "./lib/git": {
-      "types": "./dist/git.d.mts",
-      "import": "./dist/git.mjs"
-    },
-    "./lib/help": {
-      "types": "./dist/help.d.mts",
-      "import": "./dist/help.mjs"
-    },
-    "./lib/detect": {
-      "types": "./dist/detect.d.mts",
-      "import": "./dist/detect.mjs"
-    },
     "./skills/*": "./skills/*",
-    "./references/risk-classes.md": "./skills/spec/references/risk-classes.md",
     "./package.json": "./package.json"
   },
   "files": [
-    "dist",
     "skills",
     "plugin.json",
     "LICENSE",
@@ -57,8 +39,7 @@
   "scripts": {
     "check": "node .github/scripts/check.mjs",
     "test": "node --test test/*.test.mjs",
-    "typecheck": "tsc -p tsconfig.json",
-    "prepack": "node .github/scripts/pack.mjs prepack"
+    "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
     "@cedarloom/cli": "0.58.0",

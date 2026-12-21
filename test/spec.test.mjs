@@ -1,20 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
-import { detectCedarLoom, packageRoot, referencePath, riskClassesReferencePath, skillPath } from '../lib/index.mts';
+import { detectCedarLoom } from '../lib/detect.mts';
 
-test('@cedarloom/skills exports riskClassesReferencePath pointing to the canonical risk-classes reference', () => {
-  assert.equal(riskClassesReferencePath, referencePath('spec', 'risk-classes.md'));
-  const canonical = join(packageRoot, 'skills/spec/references/risk-classes.md');
-  assert.equal(realpathSync(riskClassesReferencePath), realpathSync(canonical));
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const skillPath = (skill) => join(ROOT, 'skills', skill);
+const referencePath = (skill, file) => join(skillPath(skill), 'references', file);
 
-  const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
-  assert.equal(pkg.exports['./references/risk-classes.md'], './skills/spec/references/risk-classes.md');
-  assert.equal(realpathSync(resolve(packageRoot, pkg.exports['./references/risk-classes.md'])), realpathSync(riskClassesReferencePath));
-
-  const content = readFileSync(riskClassesReferencePath, 'utf8');
+test('the spec skill holds the canonical risk-classes reference', () => {
+  const content = readFileSync(referencePath('spec', 'risk-classes.md'), 'utf8');
   assert.match(content, /^# Risk classes\b/m);
   assert.match(content, /Risk: <routine\|elevated\|critical> \(<reason>\)/);
   assert.match(content, /\*\*Critical\*\*:/);
