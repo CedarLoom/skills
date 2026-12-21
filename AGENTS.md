@@ -10,7 +10,7 @@ Run only the skill and library import boundary check: `node .github/scripts/chec
 
 Run unit tests (Node.js alone, no `cedarloom` on `PATH`; after `npm ci --ignore-scripts`, as the contract test reads the pinned `@cedarloom/cli` in `node_modules`): `node --test test/*.test.mjs`.
 
-Verify npm packaging (`skills/`): `npm pack --dry-run`.
+Verify npm packaging (`skills/` and the `.mjs` the prepack build compiles beside each skill script): `npm pack --dry-run`.
 
 ## Before you push
 

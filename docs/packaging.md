@@ -4,7 +4,7 @@
 
 The repository root is the plugin: each skill is a real folder in `skills/<name>/` (the [Agent Skills](https://agentskills.io/specification) layout), since Codex skips symlinks when it copies a plugin.
 
-- **Root package (`@cedarloom/skills`):** Ships `skills/` and the portable Agent Plugins 1.0 manifest (`plugin.json`).
+- **Root package (`@cedarloom/skills`):** Ships `skills/`, with each skill script compiled to a `.mjs` beside its `.mts` at prepack (`.github/scripts/build.mjs`), so a package under `node_modules` runs in place, and the portable Agent Plugins 1.0 manifest (`plugin.json`).
 - **Claude Code:** `.claude-plugin/marketplace.json` lists the root plugin (`.claude-plugin/plugin.json`, hooks in `hooks/claude-code.json`).
 - **Codex:** `.agents/plugins/marketplace.json` lists the root plugin (`.codex-plugin/plugin.json`, hooks in `hooks/codex.json`).
 - **GitHub Copilot CLI:** `.github/plugin/marketplace.json` lists the root plugin.
@@ -13,13 +13,13 @@ The repository root is the plugin: each skill is a real folder in `skills/<name>
 
 ## Shared helpers
 
-`lib/` holds strict TypeScript helpers, which each skill's `scripts/lib/` copies byte for byte; the package exports no JavaScript:
+`lib/` holds strict TypeScript helpers, which each skill's `scripts/lib/` copies byte for byte; the package exports no JavaScript from `lib/`:
 
 - `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`).
 - `lib/help.mts`: standard `--help` usage output from a script's leading comment block.
 - `lib/detect.mts`: fast `cedarloom` autodetection via `PATH` lookup and `cedarloom capabilities --json` with a short timeout and standalone `null` fallback; output it refuses, such as another contract major than `CONTRACT_MAJOR`, prints the reason on stderr.
 
-`@cedarloom/skills/skills/*` exposes each skill's files, and a consumer resolves a script by that path.
+`@cedarloom/skills/skills/*` exposes each skill's files, and a consumer resolves a script by that path, the `.mjs` where the package sits under `node_modules` (Node does not strip types there), else the `.mts`.
 
 ## Development
 

@@ -57,3 +57,16 @@ test('help handles CRLF line endings and scripts without shebang', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('help names the .mjs in its examples when the script is the compiled .mjs', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-help-mjs-'));
+  try {
+    const file = join(dir, 'sample.mjs');
+    writeFileSync(file, '// Usage: node sample.mts [options]\nexport {};\n');
+    let out = '';
+    assert.equal(help(pathToFileURL(file).href, ['--help'], 'Also: node other.mts', (chunk) => { out += chunk; }), true);
+    assert.equal(out, 'Usage: node sample.mjs [options]\nAlso: node other.mjs\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
