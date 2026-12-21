@@ -115,15 +115,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.0
-      - name: Install TypeScript toolchain
-        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Pack dry-run and tarball smoke test
         run: |
           npm pack --dry-run
           npm pack --pack-destination "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/unpacked"
           tar -xzf "$RUNNER_TEMP"/cedarloom-skills-*.tgz -C "$RUNNER_TEMP/unpacked"
-          node -e "import('$RUNNER_TEMP/unpacked/package/dist/index.mjs').then((m) => { if (typeof m.detectCedarLoom !== 'function' || typeof m.help !== 'function' || typeof m.trackedAt !== 'function') process.exit(1); })"
+          test -f "$RUNNER_TEMP/unpacked/package/skills/kaizen/scripts/mishap.mts"
           if [ -n "$(git status --porcelain)" ]; then
             echo "::error::working tree is dirty after npm pack"
             git status --short

@@ -7,7 +7,6 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
 import { GIT, NO_FSMONITOR, gitOptions } from '../lib/git.mts';
-import { packageRoot, referencePath, skillPath } from '../lib/index.mts';
 import {
   applyPlan,
   detectMode,
@@ -790,8 +789,6 @@ test('isolated sparse-subdir copy runs standalone without cedarloom on PATH and 
   assert.deepEqual(lint.warnings, []);
   const fm = readFrontMatter(readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8'));
   assert.equal(fm.fields.name, 'backlog');
-  assert.equal(skillPath('backlog'), join(packageRoot, 'skills', 'backlog'));
-  assert.equal(referencePath('backlog', 'cedarloom.md'), join(packageRoot, 'skills', 'backlog', 'references', 'cedarloom.md'));
 
   // Standalone script has zero CedarLoom-only label coupling; references/cedarloom.md delegates to real CLI bridges.
   const scriptSrc = readFileSync(SCRIPT, 'utf8');

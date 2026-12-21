@@ -193,6 +193,34 @@ test('mishap.mts --help prints usage and add/list/top/status work standalone wit
   }
 });
 
+test('mishap.mts add --date back-dates a Seen line and --once skips an identical one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kaizen-mishap-date-'));
+  try {
+    const env = standaloneEnv(root);
+    const run = (...args) => spawnSync(process.execPath, [MISHAP, 'add', '--slug', 'late-cause', '--cost', '2 retries', '--who', 'watcher', ...args], { cwd: root, env, encoding: 'utf8' });
+    const file = join(root, 'state', 'cedarloom', 'mishaps', 'late-cause.md');
+
+    const first = run('--kind', 'failure', '--text', 'It failed.', '--date', '2026-01-02', '--once');
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /^new cause: /);
+    assert.equal(run('--date', '2026-01-02', '--once').stdout.split(':')[0], 'already seen');
+    assert.equal(run('--date', '2026-01-02').stdout.split(':')[0], 'seen again');
+    assert.equal(run('--date', '2026-01-03', '--once').stdout.split(':')[0], 'seen again');
+    assert.equal(
+      readFileSync(file, 'utf8'),
+      '# Late cause\n\n- When: 2026-01-02\n- Who: watcher\n- Kind: failure\n- Cost: 2 retries\n- Status: new\n\nIt failed.\n\n## Seen\n- 2026-01-02 watcher: 2 retries\n- 2026-01-02 watcher: 2 retries\n- 2026-01-03 watcher: 2 retries\n',
+    );
+
+    for (const date of ['2999-01-01', '2026-02-30', '26-1-1']) {
+      const refused = run('--date', date);
+      assert.equal(refused.status, 1, date);
+      assert.match(refused.stderr, /^mishap: --date /);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('mishap.mts list --json enforces privacy allowlist and computes before/after weekly rates', () => {
   const root = mkdtempSync(join(tmpdir(), 'kaizen-list-json-'));
   try {

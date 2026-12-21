@@ -6,7 +6,6 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
-import { packageRoot, referencePath, skillPath } from '../lib/index.mts';
 import {
   BadInput,
   detectMode,
@@ -15,6 +14,8 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/refine');
+const skillPath = (skill) => join(ROOT, 'skills', skill);
+const referencePath = (skill, file) => join(skillPath(skill), 'references', file);
 const REFINE_SCRIPT = join(SKILL_DIR, 'scripts/refine.mts');
 
 const VALID_SPEC = [

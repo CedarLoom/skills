@@ -1,6 +1,4 @@
 # Package installs, including the pinned CI tools under .github/
 node_modules/
-# Compiled .mjs output built during prepack
-dist/
 # Local pack tarballs
 *.tgz

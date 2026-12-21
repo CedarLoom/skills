@@ -21,7 +21,7 @@ Ask for a skill's work by its command: `/refine` in Claude Code and Antigravity,
 ## Docs
 
 - [Skills](docs/skills.md): every skill, how each host lists it, and the skill format.
-- [Packaging and helpers](docs/packaging.md): the plugin layout per host, the exported Node.js helpers, and development commands.
+- [Packaging and helpers](docs/packaging.md): the plugin layout per host, the shared helpers, and development commands.
 
 ## License
 
