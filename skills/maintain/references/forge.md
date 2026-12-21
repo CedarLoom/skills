@@ -1,5 +1,7 @@
 # Forge setup
 
+Contents: [The recommended setup](#the-recommended-setup), [Read](#read), [Recommend](#recommend), [Write it as code](#write-it-as-code), [Applying live](#applying-live).
+
 The forge (GitHub, GitLab, Gitea, Forgejo or Azure DevOps) is where the team's rules live: who may merge, what must pass first, how releases go out. This category helps the user see how their setup compares with a recommended one, explains why each suggestion helps, and, once they agree, writes the change as code. It is a suggestion, not a standard: a team with its own setup keeps it, and the report says so.
 
 ## The recommended setup
