@@ -3,13 +3,14 @@ name: CI
 # One required check: `check`. The shared gates and CodeQL come from LandinHaus/workflows; the jobs below are this
 # repository's own.
 on:
+  # CodeQL only: the merge queue has tested the merged tree.
   push:
     branches: [main]
   pull_request:
     types: [opened, reopened, synchronize]
   merge_group:
   schedule:
-    - cron: '37 5 * * 1' # Monday 05:37, CodeQL and zizmor on unchanged code
+    - cron: '7 4 * * 1' # Monday 04:07, CodeQL and zizmor on unchanged code
       timezone: Europe/Berlin
 
 permissions: {}
@@ -20,17 +21,21 @@ concurrency:
 
 jobs:
   gates:
+    if: ${{ github.event_name != 'push' }}
     permissions: { contents: read, pull-requests: read }
     uses: LandinHaus/workflows/.github/workflows/gates.yml@9dc07bb8bfc8eb37087a3ee9f9bc2ba8ec3aeca0 # v0.14.1
     with:
       pr-title-subject-pattern: ^[^\u2014\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\uD83C-\uD83E]+$
   codeql:
+    # Not in the merge group: the code scanning rule does not gate it, and the push run scans the merged tree.
+    if: ${{ github.event_name != 'merge_group' }}
     permissions: { security-events: write, contents: read, actions: read }
     uses: LandinHaus/workflows/.github/workflows/codeql.yml@9dc07bb8bfc8eb37087a3ee9f9bc2ba8ec3aeca0 # v0.14.1
     with:
       languages: '["actions", "javascript-typescript"]'
       queries: security-and-quality
   checks-core:
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -55,6 +60,7 @@ jobs:
           node .github/scripts/check.mjs --imports
 
   plugin-checks:
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -82,6 +88,7 @@ jobs:
         run: node --test .github/scripts/plugin-install.test.mjs
 
   tests:
+    if: ${{ github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -105,6 +112,7 @@ jobs:
         run: node --test test/*.test.mjs
 
   pack:
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -136,7 +144,7 @@ jobs:
           fi
 
   check:
-    if: always()
+    if: ${{ always() && github.event_name != 'push' }}
     needs: [gates, checks-core, plugin-checks, tests, pack]
     runs-on: ubuntu-latest
     timeout-minutes: 5
