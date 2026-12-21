@@ -214,6 +214,10 @@ test('mishap.mts add --date back-dates a Seen line and --once skips an identical
     assert.equal(run('--cost', '2 retries ', '--date', '2026-01-04', '--once').stdout.split(':')[0], 'seen again');
     assert.equal(run('--cost', '2 retries ', '--date', '2026-01-04', '--once').stdout.split(':')[0], 'already seen');
 
+    // A file saved with Windows line endings still holds the line.
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll('\n', '\r\n'));
+    assert.equal(run('--cost', '2 retries ', '--date', '2026-01-04', '--once').stdout.split(':')[0], 'already seen');
+
     for (const date of ['2999-01-01', '2026-02-30', '2026-13-01', '26-1-1']) {
       const refused = run('--date', date);
       assert.equal(refused.status, 1, date);

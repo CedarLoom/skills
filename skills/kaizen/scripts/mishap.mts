@@ -285,7 +285,7 @@ function writeCause(entry: Entry, date: string, once = false, env: NodeJS.Proces
     }
     try {
       const existing = readFileSync(fd, 'utf8');
-      if (once && existing.split('\n').includes(seen.slice(0, -1))) return `already seen: ${file}`;
+      if (once && existing.split(/\r?\n/).includes(seen.slice(0, -1))) return `already seen: ${file}`;
       writeSync(fd, `${existing.endsWith('\n') ? '' : '\n'}${SEEN.test(existing) ? '' : '\n## Seen\n'}${seen}`);
     } finally {
       closeSync(fd);
