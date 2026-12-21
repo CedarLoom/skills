@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The forge category's read of a GitHub repository or owner against the recommended setup (forge.md). It only reads: every call is a GET through `gh api` with your gh login.
 // Usage: node forge.mts <owner/repo | owner> [--json]
-// An owner audits its organization settings (none for a user account), then each of its repositories that is not archived.
+// An owner audits its organization settings (none for a user account), then each of its repositories that is neither archived nor a fork, by name.
 // Each check prints ok, change (a suggestion, with its reason), note (worth a look, nothing required) or unread (the login cannot read it: never counted as ok).
 // Exit 0 when the read ran, whatever it found; 1 when gh is missing or the target cannot be read; 2 on a usage error.
 import { spawnSync } from 'node:child_process';
@@ -39,19 +39,22 @@ export function auditRepo(repo: string, read: Read): Finding[] {
 
   const meta = read(`repos/${repo}`);
   if (meta.status !== 200) throw new Error(`cannot read ${repo} (HTTP ${meta.status})`);
-  const branch = String(field(meta.body, 'default_branch'));
+  const branch = field(meta.body, 'default_branch');
+  if (typeof branch !== 'string' || !branch) throw new Error(`${repo} has no default branch to audit`);
+  const ref = branch.split('/').map(encodeURIComponent).join('/');
   const isPublic = field(meta.body, 'private') === false;
   const admin = field(meta.body, 'permissions', 'admin') === true;
 
-  const rules = read(`repos/${repo}/rules/branches/${encodeURIComponent(branch)}`);
+  const rules = read(`repos/${repo}/rules/branches/${ref}`);
   if (rules.status !== 200 || !Array.isArray(rules.body)) unread('ruleset', rules);
   else {
-    const types = new Map(rules.body.filter(isJson).map((rule) => [String(rule['type']), rule]));
+    const all = rules.body.filter(isJson);
+    const types = new Set(all.map((rule) => String(rule['type'])));
     for (const [type, why] of BRANCH_RULES) {
       add(`ruleset.${type}`, types.has(type) ? 'ok' : 'change', types.has(type) ? `${branch}: ${type} is on` : `${branch}: add the rule ${type} to a ruleset, so ${why}`);
     }
-    const pull = types.get('pull_request');
-    if (pull && field(pull, 'parameters', 'required_review_thread_resolution') !== true) {
+    // Several rulesets can each hold a pull_request rule; GitHub enforces all of them, so one that requires resolved threads is enough.
+    if (types.has('pull_request') && !all.some((rule) => rule['type'] === 'pull_request' && field(rule, 'parameters', 'required_review_thread_resolution') === true)) {
       add('ruleset.pull_request.threads', 'change', `${branch}: require resolved conversations, so no review comment is left behind at merge`);
     }
   }
@@ -77,7 +80,9 @@ export function auditRepo(repo: string, read: Read): Finding[] {
   }
   if (admin) {
     const alerts = read(`repos/${repo}/vulnerability-alerts`);
-    add('security.alerts', alerts.status === 204 ? 'ok' : 'change', alerts.status === 204 ? 'Dependabot alerts are on' : 'turn on Dependabot alerts, so you hear about a vulnerable dependency');
+    if (alerts.status === 204) add('security.alerts', 'ok', 'Dependabot alerts are on');
+    else if (alerts.status === 404) add('security.alerts', 'change', 'turn on Dependabot alerts, so you hear about a vulnerable dependency');
+    else unread('security.alerts', alerts);
   } else add('security.alerts', 'unread', 'shown to repository admins only, so not counted as set up');
   if (isPublic) {
     const reporting = read(`repos/${repo}/private-vulnerability-reporting`);
@@ -98,8 +103,9 @@ export function auditRepo(repo: string, read: Read): Finding[] {
   if (environments.status !== 200) unread('environments', environments);
   else {
     const list = field(environments.body, 'environments');
-    for (const env of Array.isArray(list) ? list.filter(isJson) : []) {
-      const limited = isJson(env['deployment_branch_policy']);
+    const envs = (Array.isArray(list) ? list.filter(isJson) : []).sort((a, b) => String(a['name']).localeCompare(String(b['name'])));
+    for (const env of envs) {
+      const limited = field(env, 'deployment_branch_policy', 'protected_branches') === true || field(env, 'deployment_branch_policy', 'custom_branch_policies') === true;
       add(`environments.${String(env['name'])}`, limited ? 'ok' : 'change', limited ? 'deploys from chosen branches only' : 'limit the branches that deploy here, so its secrets reach no pull request branch');
     }
   }
@@ -109,11 +115,21 @@ export function auditRepo(repo: string, read: Read): Finding[] {
   else if (codeql.status === 200 || codeql.status === 404) add('codeql', 'change', 'run CodeQL on every pull request and on the default branch');
   else unread('codeql', codeql);
 
-  const has = (path: string) => read(`repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`).status === 200;
-  const deps = DEPENDENCY_FILES.find(has);
-  add('dependencies', deps ? 'ok' : 'change', deps ? `${deps} keeps dependencies current` : 'add Dependabot or Renovate, so dependency updates come to you as pull requests');
-  const release = RELEASE_FILES.find(has);
-  add('release', release ? 'ok' : 'note', release ? `${release} automates releases` : 'no release automation found; if this repository ships releases, release-please or changesets can open the release pull request for you');
+  // The first file found, or the first status other than 404 (a read the login cannot make), or none.
+  const firstFile = (paths: readonly string[]): { file?: string; failed?: Reply } => {
+    for (const path of paths) {
+      const reply = read(`repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`);
+      if (reply.status === 200) return { file: path };
+      if (reply.status !== 404) return { failed: reply };
+    }
+    return {};
+  };
+  const deps = firstFile(DEPENDENCY_FILES);
+  if (deps.failed) unread('dependencies', deps.failed);
+  else add('dependencies', deps.file ? 'ok' : 'change', deps.file ? `${deps.file} keeps dependencies current` : 'add Dependabot or Renovate, so dependency updates come to you as pull requests');
+  const release = firstFile(RELEASE_FILES);
+  if (release.failed) unread('release', release.failed);
+  else add('release', release.file ? 'ok' : 'note', release.file ? `${release.file} automates releases` : 'no release automation found; if this repository ships releases, release-please or changesets can open the release pull request for you');
   return out;
 }
 
@@ -121,9 +137,11 @@ export function auditOwner(owner: string, read: Read): Finding[] {
   const user = read(`users/${owner}`);
   if (user.status !== 200) throw new Error(`cannot read ${owner} (HTTP ${user.status})`);
   const out: Finding[] = [];
-  if (field(user.body, 'type') === 'Organization') {
+  const isOrg = field(user.body, 'type') === 'Organization';
+  if (isOrg) {
     const add = (check: string, status: Status, text: string) => { out.push({ target: owner, check, status, text }); };
     const org = read(`orgs/${owner}`);
+    if (org.status !== 200) throw new Error(`cannot read the organization ${owner} (HTTP ${org.status})`);
     const twoFactor = field(org.body, 'two_factor_requirement_enabled');
     if (typeof twoFactor !== 'boolean') add('org.2fa', 'unread', 'shown to organization owners only, so not counted as set up');
     else add('org.2fa', twoFactor ? 'ok' : 'change', twoFactor ? 'two-factor authentication is required' : 'require two-factor authentication for every member');
@@ -134,15 +152,17 @@ export function auditOwner(owner: string, read: Read): Finding[] {
     if (token.status !== 200) add('org.actions.token', 'unread', `HTTP ${token.status}: this login cannot read it, so it is not counted as set up`);
     else add('org.actions.token', field(token.body, 'default_workflow_permissions') === 'read' ? 'ok' : 'change', field(token.body, 'default_workflow_permissions') === 'read' ? 'the workflow token is read-only by default' : 'make the workflow token read-only by default for every repository');
   }
-  const kind = field(user.body, 'type') === 'Organization' ? 'orgs' : 'users';
+  const names: string[] = [];
   for (let page = 1; ; page++) {
-    const repos = read(`${kind}/${owner}/repos?per_page=100&type=owner&page=${page}`);
+    const repos = read(isOrg ? `orgs/${owner}/repos?per_page=100&type=sources&page=${page}` : `users/${owner}/repos?per_page=100&type=owner&page=${page}`);
     if (repos.status !== 200 || !Array.isArray(repos.body)) throw new Error(`cannot list the repositories of ${owner} (HTTP ${repos.status})`);
     for (const repo of repos.body.filter(isJson)) {
-      if (repo['archived'] !== true && repo['fork'] !== true) out.push(...auditRepo(String(repo['full_name']), read));
+      if (repo['archived'] !== true && repo['fork'] !== true) names.push(String(repo['full_name']));
     }
-    if (repos.body.length < 100) return out;
+    if (repos.body.length < 100) break;
   }
+  for (const name of names.sort()) out.push(...auditRepo(name, read));
+  return out;
 }
 
 export function format(findings: readonly Finding[]): string {
@@ -179,7 +199,7 @@ if (isMain()) {
   const json = args.includes('--json');
   const targets = args.filter((a) => a !== '--json');
   const target = targets[0];
-  if (targets.length !== 1 || !target || !/^[\w.-]+(\/[\w.-]+)?$/.test(target)) {
+  if (targets.length !== 1 || !target || !/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\/(?!\.\.?$)[\w.-]+)?$/.test(target)) {
     process.stderr.write('forge: name one owner/repo or owner, optionally with --json (--help for usage)\n');
     process.exit(2);
   }

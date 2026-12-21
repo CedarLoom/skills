@@ -456,3 +456,26 @@ test('forge: a gap is a change, and a read the login cannot make is unread, neve
     release: 'note',
   });
 });
+
+test('forge: an owner audits its own sources by name, and a failed read stays unread', async () => {
+  const { auditOwner } = await import('../skills/maintain/scripts/forge.mts');
+  const repo = (name) => ({ status: 200, body: { default_branch: 'main', private: true, permissions: { admin: true }, allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, delete_branch_on_merge: true, security_and_analysis: {} } });
+  const replies = {
+    'users/o': { status: 200, body: { type: 'Organization' } },
+    'orgs/o': { status: 200, body: { two_factor_requirement_enabled: true, default_repository_permission: 'write' } },
+    'orgs/o/actions/permissions/workflow': { status: 200, body: { default_workflow_permissions: 'read' } },
+    'orgs/o/repos?per_page=100&type=sources&page=1': { status: 200, body: [{ full_name: 'o/b' }, { full_name: 'o/old', archived: true }, { full_name: 'o/fork', fork: true }, { full_name: 'o/a' }] },
+    'repos/o/a': repo(), 'repos/o/b': repo(),
+    'repos/o/b/rules/branches/main': { status: 200, body: [{ type: 'pull_request', parameters: { required_review_thread_resolution: false } }, { type: 'pull_request', parameters: { required_review_thread_resolution: true } }] },
+    'repos/o/b/vulnerability-alerts': { status: 403, body: null },
+    'repos/o/b/contents/.github/dependabot.yml?ref=main': { status: 500, body: null },
+  };
+  const found = auditOwner('o', (path) => replies[path] ?? { status: 404, body: null });
+  assert.deepEqual([...new Set(found.map((f) => f.target))], ['o', 'o/a', 'o/b']);
+  const of = (target, check) => found.find((f) => f.target === target && f.check === check)?.status;
+  assert.equal(of('o', 'org.base-permission'), 'change');
+  assert.equal(of('o/a', 'ruleset'), 'unread');
+  assert.equal(of('o/b', 'ruleset.pull_request.threads'), undefined);
+  assert.equal(of('o/b', 'security.alerts'), 'unread');
+  assert.equal(of('o/b', 'dependencies'), 'unread');
+});
