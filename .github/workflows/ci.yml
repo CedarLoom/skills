@@ -30,9 +30,11 @@ jobs:
     with:
       languages: '["actions", "javascript-typescript"]'
       queries: security-and-quality
-  checks-core:
+  # REUSE, the core checks and import boundary, and the plugin validation in one runner: one checkout and one Node.js
+  # setup instead of two.
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
@@ -53,21 +55,6 @@ jobs:
         run: |
           node .github/scripts/check.mjs --only core
           node .github/scripts/check.mjs --imports
-
-  plugin-checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      LC_ALL: C.UTF-8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
       - name: Install Claude Code
         working-directory: .github/claude-code
         # No install scripts: put the runner platform binary directory on PATH directly.
@@ -86,7 +73,8 @@ jobs:
       fail-fast: false
       matrix:
         # 22.18.0 is the lowest Node.js that strips TypeScript types by default.
-        node: ['26.13.0', '22.18.0']
+        # a pull request runs the newest Node.js only; the merge queue, the push to main and the weekly run run both
+        node: ${{ fromJSON(github.event_name == 'pull_request' && '["26.13.0"]' || '["26.13.0", "22.18.0"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -137,7 +125,7 @@ jobs:
 
   check:
     if: always()
-    needs: [gates, checks-core, plugin-checks, tests, pack]
+    needs: [gates, checks, tests, pack]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
