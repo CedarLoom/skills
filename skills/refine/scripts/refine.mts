@@ -43,7 +43,7 @@ function runCli(argv: readonly string[]): number {
       const available = Object.entries(result.trackers)
         .filter(([, path]) => path !== null)
         .map(([name]) => name);
-      console.log(`mode: ${result.mode}${result.cedarloom ? ` (v${result.cedarloom.version})` : ''}`);
+      console.log(`mode: ${result.mode}${result.cedarloom ? ` (${result.cedarloom.version === undefined ? 'version unknown' : `v${result.cedarloom.version}`})` : ''}`);
       console.log(`trackers: ${available.length > 0 ? available.join(', ') : 'none'}`);
     }
     return 0;

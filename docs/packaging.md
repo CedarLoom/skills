@@ -17,7 +17,7 @@ The repository root is the plugin: each skill is a real folder in `skills/<name>
 
 - `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`).
 - `lib/help.mts`: standard `--help` usage output from a script's leading comment block.
-- `lib/detect.mts`: fast `cedarloom` autodetection via `PATH` lookup and `cedarloom capabilities --json` with a short timeout and standalone `null` fallback; output it refuses, such as another contract major than `CONTRACT_MAJOR`, prints the reason on stderr.
+- `lib/detect.mts`: fast `cedarloom` autodetection via `PATH` lookup and `cedarloom capabilities --json` with a short timeout and standalone `null` fallback; it reads any contract version and checks each field the skills read by itself, so a missing one turns off only what needs it.
 
 `@cedarloom/skills/skills/*` exposes each skill's files, and a consumer resolves a script by that path, the `.mjs` where the package sits under `node_modules` (Node does not strip types there), else the `.mts`.
 

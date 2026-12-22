@@ -563,7 +563,20 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
     assert.equal(improveRes.status, 0, improveRes.stderr);
     assert.deepEqual(JSON.parse(improveRes.stdout), { mode: 'cedarloom', improve: true });
 
-    // 4. Failing mock cedarloom falls back cleanly to standalone mode
+    // 4. An output without the kaizen switch stays in CedarLoom mode with Improve off, and says so
+    const unswitchedDir = writeMockCedarLoom(
+      join(root, 'mock-unswitched'),
+      'printf \'{"version":"0.60.0","features":{"rules":true},"contract":{"major":8,"minor":0}}\'',
+    );
+    const unswitchedRes = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], {
+      cwd: root,
+      env: standaloneEnv(root, { PATH: unswitchedDir }),
+      encoding: 'utf8',
+    });
+    assert.deepEqual(JSON.parse(unswitchedRes.stdout), { mode: 'cedarloom', improve: false });
+    assert.equal(unswitchedRes.stderr, 'cedarloom capabilities --json: features.kaizen is not true or false, so the CedarLoom kaizen feature is off\n');
+
+    // 5. Failing mock cedarloom falls back cleanly to standalone mode
     const brokenDir = writeMockCedarLoom(join(root, 'mock-broken'), 'exit 1');
     const brokenRes = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], {
       cwd: root,

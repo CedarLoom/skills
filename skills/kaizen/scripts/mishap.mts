@@ -945,7 +945,7 @@ interface KaizenMode {
 }
 
 function detectMode(env: NodeJS.ProcessEnv = process.env): KaizenMode {
-  const caps = detectCedarLoom({ env });
+  const caps = detectCedarLoom({ env, reads: ['kaizen'] });
   return { mode: caps ? 'cedarloom' : 'standalone', improve: hasFeature(caps, 'kaizen') };
 }
 

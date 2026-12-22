@@ -4,17 +4,11 @@
 import { spawnSync } from 'node:child_process';
 import { executable } from './git.mts';
 
-interface CedarLoomProviders {
-  readonly issues?: string;
-  readonly [key: string]: unknown;
-}
-
 interface CedarLoomCapabilities {
-  readonly version: string;
+  /** The installed plugin's version; absent where the output has none. */
+  readonly version?: string;
   /** The names of the feature switches that are on. */
   readonly features: readonly string[];
-  readonly providers: CedarLoomProviders;
-  readonly skills?: readonly string[];
   readonly [key: string]: unknown;
 }
 
@@ -23,6 +17,8 @@ interface DetectOptions {
   readonly cwd?: string | undefined;
   readonly timeoutMs?: number | undefined;
   readonly env?: NodeJS.ProcessEnv | undefined;
+  /** The feature switches the caller reads: one that the output does not set to true or false prints a line. */
+  readonly reads?: readonly string[] | undefined;
 }
 
 const DEFAULT_TIMEOUT_MS = 2_000;
@@ -31,50 +27,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isSwitches(value: unknown): value is Record<string, boolean> {
-  return isRecord(value) && Object.values(value).every((on) => typeof on === 'boolean');
+function warn(line: string): void {
+  process.stderr.write(`cedarloom capabilities --json: ${line}\n`);
 }
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
-}
-
-// The major of the CLI's JSON contract (`contract` in `cedarloom capabilities --json`) these skills read. test/detect.test.mjs
-// fails when the pinned @cedarloom/cli prints another major, so a CLI release that moves the contract is checked here first.
-export const CONTRACT_MAJOR = 7;
-
-type Parsed = { readonly capabilities: CedarLoomCapabilities } | { readonly refused: string };
-
-function parseCapabilities(stdout: string): Parsed {
-  let parsed: unknown;
+function parseObject(stdout: string): Record<string, unknown> | null {
   try {
-    parsed = JSON.parse(stdout);
+    const parsed: unknown = JSON.parse(stdout);
+    return isRecord(parsed) ? parsed : null;
   } catch {
-    return { refused: 'not JSON' };
+    return null;
   }
-  if (!isRecord(parsed)) return { refused: 'not a JSON object' };
-  const contract = parsed['contract'];
-  if (contract !== undefined) {
-    const major = isRecord(contract) ? contract['major'] : undefined;
-    if (typeof major !== 'number' || !Number.isInteger(major)) return { refused: 'contract has no whole major' };
-    if (major !== CONTRACT_MAJOR) return { refused: `contract major ${major} is not ${CONTRACT_MAJOR}, the one these skills read` };
+}
+
+// No contract number (`contract`) is required: each field these skills read is checked by itself, so a release of CedarLoom
+// that changes one turns off only what needs that field.
+function readCapabilities(parsed: Record<string, unknown>, reads: readonly string[]): CedarLoomCapabilities {
+  const switches = isRecord(parsed['features']) ? parsed['features'] : {};
+  for (const name of reads) {
+    if (typeof switches[name] !== 'boolean') warn(`features.${name} is not true or false, so the CedarLoom ${name} feature is off`);
   }
   const version = parsed['version'];
-  if (typeof version !== 'string' || version.trim() === '') return { refused: 'version is missing or empty' };
-  const rawFeatures = parsed['features'];
-  if (rawFeatures !== undefined && !isSwitches(rawFeatures)) return { refused: 'features is not an object of booleans' };
-  const rawProviders = parsed['providers'];
-  if (rawProviders !== undefined && !isRecord(rawProviders)) return { refused: 'providers is not an object' };
-  const rawSkills = parsed['skills'];
-  if (rawSkills !== undefined && !isStringArray(rawSkills)) return { refused: 'skills is not a list of strings' };
-
-  const base: Record<string, unknown> = { ...parsed };
-  base['version'] = version;
+  if (typeof version !== 'string' || version.trim() === '') delete parsed['version'];
   // The CLI prints each feature switch with its value; the capabilities name the ones that are on.
-  base['features'] = Object.entries(rawFeatures ?? {}).flatMap(([name, on]) => (on ? [name] : []));
-  base['providers'] = rawProviders ?? {};
-  if (rawSkills !== undefined) base['skills'] = rawSkills;
-  return { capabilities: base as CedarLoomCapabilities };
+  return { ...parsed, features: Object.keys(switches).filter((name) => switches[name] === true) };
 }
 
 const TRACKER_CLIS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli'] as const;
@@ -102,8 +78,8 @@ export function findCedarLoom(pathEnv: string | undefined = process.env['PATH'])
 }
 
 // Detect CedarLoom capabilities via `cedarloom capabilities --json`.
-// Returns null if `cedarloom` is missing from PATH, exits non-zero or times out, and also for output it refuses, after one
-// line on stderr that names the reason.
+// Returns null if `cedarloom` is missing from PATH, exits non-zero or times out, and also for output that is no JSON object,
+// after one line on stderr.
 export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilities | null {
   const pathEnv = options.pathEnv ?? (options.env !== undefined ? options.env['PATH'] : process.env['PATH']);
   const bin = findCedarLoom(pathEnv);
@@ -122,12 +98,12 @@ export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilit
   });
 
   if (result.error || result.status !== 0 || typeof result.stdout !== 'string') return null;
-  const parsed = parseCapabilities(result.stdout);
-  if ('refused' in parsed) {
-    process.stderr.write(`cedarloom capabilities --json: output refused (${parsed.refused}), running without CedarLoom\n`);
+  const parsed = parseObject(result.stdout);
+  if (parsed === null) {
+    warn('output refused (not a JSON object), running without CedarLoom');
     return null;
   }
-  return parsed.capabilities;
+  return readCapabilities(parsed, options.reads ?? []);
 }
 
 // Whether detected capabilities report a given feature name.
