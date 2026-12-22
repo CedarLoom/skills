@@ -143,3 +143,38 @@ test('release.yml releases the commit of the run, or the one a manual run names 
   assert.deepEqual(releaseCommit({ tag: 'v0.8.0', compare: 'diverged' }), refused);
   assert.deepEqual(releaseCommit({ tag: 'v0.9.0' }), refused);
 });
+
+// Runs the step "Version to release" with a stub gh: the manifest at the release commit and the commit of its tag.
+function versionToRelease({ pr = '', event = 'workflow_dispatch', tag = '', tagged = 'c0ffee' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-release-version-'));
+  try {
+    writeFileSync(join(dir, '.release-please-manifest.json'), '{".":"0.8.0"}\n');
+    writeFileSync(join(dir, 'out'), '');
+    const content = Buffer.from('{".":"0.8.0"}').toString('base64');
+    const stubs = `gh() { case "$2" in
+  repos/o/r/contents/*) echo ${content} ;;
+  repos/o/r/git/ref/tags/*) echo '${tagged}' ;;
+esac; }
+`;
+    const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, 'Version to release')], {
+      cwd: dir,
+      env: { ...process.env, REPO: 'o/r', SHA: 'c0ffee', PR: pr, TAG_INPUT: tag, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: join(dir, 'out') },
+      encoding: 'utf8',
+    });
+    return { status: out.status, output: readFileSync(join(dir, 'out'), 'utf8') };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A publish that stopped after the pull request was labelled tagged is finished by its tag alone.
+test('release.yml publishes the version of a pending release pull request or of the tag on the release commit', () => {
+  const released = { status: 0, output: 'version=0.8.0\n' };
+  const nothing = { status: 0, output: '' };
+  assert.deepEqual(versionToRelease({ pr: '73', tag: 'v0.8.0', tagged: '' }), released);
+  assert.deepEqual(versionToRelease({ tag: 'v0.8.0' }), released);
+  assert.deepEqual(versionToRelease({ event: 'push' }), released);
+  assert.deepEqual(versionToRelease({ event: 'push', tagged: 'beef' }), nothing);
+  assert.deepEqual(versionToRelease({}), nothing);
+  assert.deepEqual(versionToRelease({ tag: 'v0.8.0', tagged: 'beef' }), { status: 1, output: '' });
+});
