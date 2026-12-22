@@ -4,6 +4,7 @@
 //        node backlog.mts panel <verdict file> <verdict file>...
 //        node backlog.mts spec <reply file>
 //        node backlog.mts ready-check <body file> [--json]
+//        node backlog.mts risk-label <body file> [--ticket <json file>] [--repo-labels <json file>] [--issue <owner/repo#n | KEY-n>] [--tracker <name>]
 //        node backlog.mts mode [--json]
 //        node backlog.mts --help
 // Exit 0 ok, 1 refused, incomplete fetch, rate limit, skipped/failed apply, spec rewrite or failed ready-check, 2 bad input, 3 unexpected failure.
@@ -14,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { detectMode } from './lib/detect.mts';
 import { executable, gitArgs, gitOptions } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
+import { RISK_LABEL_USAGE, formatCommand, labelCall, namesRiskLabel, normalizeLabels, riskLabelCommand, riskPrefix, ticketLabels } from './lib/labels.mts';
 import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
 import { BadInput, printable, readRegularFile, readyCommand, shown } from './lib/ready-check.mts';
 
@@ -186,14 +188,6 @@ const firstLine = (e: unknown): string => {
   return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';
 };
 
-function shellQuote(arg: string): string {
-  return /^[\w:./=@+-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
-}
-
-function formatCommand(program: string, args: readonly string[]): string {
-  return [program, ...args].map(shellQuote).join(' ');
-}
-
 function deferLabelOf(a: Action): string {
   return a.label ?? DEFAULT_DEFER_LABEL;
 }
@@ -272,30 +266,6 @@ function callTool(run: ToolRunner, program: string, args: readonly string[], inp
     if (RATE_LIMIT.test(firstLine(e))) throw new RateLimited(`rate limit, stopped without a retry: ${firstLine(e)}`);
     throw e;
   }
-}
-
-function normalizeLabels(raw: unknown): { readonly nodes: readonly { readonly name: string }[] } {
-  if (isObject(raw) && Array.isArray(raw['nodes'])) {
-    const nodes = raw['nodes']
-      .map((entry) => (isObject(entry) && typeof entry['name'] === 'string' ? { name: entry['name'] } : null))
-      .filter((x): x is { name: string } => x !== null);
-    return { nodes };
-  }
-  if (Array.isArray(raw)) {
-    const nodes = raw
-      .map((entry) => {
-        if (typeof entry === 'string' && entry.trim() !== '') return { name: entry.trim() };
-        if (isObject(entry) && typeof entry['name'] === 'string' && entry['name'].trim() !== '') return { name: entry['name'].trim() };
-        return null;
-      })
-      .filter((x): x is { name: string } => x !== null);
-    return { nodes };
-  }
-  if (typeof raw === 'string' && raw.trim() !== '') {
-    const nodes = raw.split(/[;,]/).map((s) => s.trim()).filter(Boolean).map((name) => ({ name }));
-    return { nodes };
-  }
-  return { nodes: [] };
 }
 
 function normalizeAuthor(raw: unknown): { readonly login: string } | null {
@@ -848,7 +818,7 @@ function refOf(plan: Plan, a: Action, tracker: TrackerKind): string {
 }
 
 // Validate a plan object as written by the skill (ledger.md).
-export function parsePlan(value: unknown, trackerOverride?: TrackerKind): Plan {
+export function parsePlan(value: unknown, trackerOverride?: TrackerKind, prefix?: string): Plan {
   if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) {
     throw new BadInput('the plan needs an id of letters, digits, dot, dash or underscore');
   }
@@ -882,6 +852,9 @@ export function parsePlan(value: unknown, trackerOverride?: TrackerKind): Plan {
       throw bad('label must be a non-empty label name without commas');
     }
     const kind = a['kind'] as ActionKind;
+    // apply starts the tracker CLI itself, out of sight of a guard on the session's commands.
+    const labels = [a['add'], a['remove'], a['label']].flat().filter((name): name is string => typeof name === 'string');
+    if (labels.some((name) => namesRiskLabel(name, prefix))) throw bad('a plan carries no risk label: run the commands risk-label prints');
     if (a['label'] !== undefined && kind !== 'defer') throw bad('only defer carries label');
     if (a['note'] !== undefined && kind !== 'close' && kind !== 'reopen') throw bad('only a close or reopen carries a note');
     if (kind === 'reopen' && a['note'] === undefined) throw bad('a reopen needs note, its justification');
@@ -965,6 +938,9 @@ function buildCommentCall(plan: Plan, a: Action, text: string, tracker: TrackerK
 
 function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdValue: string, currentLabels?: readonly string[]): BuiltCliCall {
   const n = String(a.issue);
+  if (tracker === 'pasted') return { program: 'pasted', args: [], unsupported: 'pasted mode has no tracker CLI; apply approved actions manually' };
+  if (a.kind === 'defer') return labelCall(tracker, plan.repo, n, [deferLabelOf(a)], [], currentLabels);
+  if (a.kind === 'labels') return labelCall(tracker, plan.repo, n, a.add ?? [], a.remove ?? [], currentLabels);
   switch (tracker) {
     case 'gh': {
       switch (a.kind) {
@@ -980,17 +956,6 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
             ],
             ...(a.body !== undefined ? { stdin: a.body } : {}),
           };
-        case 'labels':
-          return {
-            program: 'gh',
-            args: [
-              'issue', 'edit', n, '-R', plan.repo,
-              ...(a.add ?? []).flatMap((l) => ['--add-label', l]),
-              ...(a.remove ?? []).flatMap((l) => ['--remove-label', l]),
-            ],
-          };
-        case 'defer':
-          return { program: 'gh', args: ['issue', 'edit', n, '-R', plan.repo, '--add-label', deferLabelOf(a)] };
         case 'milestone':
           return {
             program: 'gh',
@@ -1030,17 +995,6 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
               ...(a.body !== undefined ? ['--description', a.body] : []),
             ],
           };
-        case 'labels':
-          return {
-            program: 'glab',
-            args: [
-              'issue', 'update', n, '--repo', plan.repo,
-              ...((a.add ?? []).length ? ['--label', (a.add ?? []).join(',')] : []),
-              ...((a.remove ?? []).length ? ['--unlabel', (a.remove ?? []).join(',')] : []),
-            ],
-          };
-        case 'defer':
-          return { program: 'glab', args: ['issue', 'update', n, '--repo', plan.repo, '--label', deferLabelOf(a)] };
         case 'milestone':
           return {
             program: 'glab',
@@ -1091,17 +1045,6 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
               ...(a.body !== undefined ? ['--description', a.body] : []),
             ],
           };
-        case 'labels':
-          return {
-            program: 'tea',
-            args: [
-              'issues', 'edit', n, '--repo', plan.repo,
-              ...((a.add ?? []).length ? ['--add-labels', (a.add ?? []).join(',')] : []),
-              ...((a.remove ?? []).length ? ['--remove-labels', (a.remove ?? []).join(',')] : []),
-            ],
-          };
-        case 'defer':
-          return { program: 'tea', args: ['issues', 'edit', n, '--repo', plan.repo, '--add-labels', deferLabelOf(a)] };
         case 'milestone':
           if (a.milestone === null || a.milestone === undefined) {
             return { program: 'tea', args: ['issues', 'edit', n, '--repo', plan.repo], unsupported: 'tea CLI has no native flag to clear a milestone; clear it via Gitea REST API or the web UI' };
@@ -1136,17 +1079,6 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
               ...(a.body !== undefined ? ['--body', a.body] : []),
             ],
           };
-        case 'labels':
-          return {
-            program: 'fj',
-            args: [
-              'issue', 'edit', n, '--repo', plan.repo,
-              ...(a.add ?? []).flatMap((l) => ['--add-label', l]),
-              ...(a.remove ?? []).flatMap((l) => ['--remove-label', l]),
-            ],
-          };
-        case 'defer':
-          return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo, '--add-label', deferLabelOf(a)] };
         case 'milestone':
           if (a.milestone === null || a.milestone === undefined) {
             return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo], unsupported: 'fj CLI has no native flag to clear a milestone; clear it via Forgejo REST API or the web UI' };
@@ -1184,41 +1116,6 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
               '--output', 'json',
             ],
           };
-        case 'labels': {
-          if (currentLabels === undefined) {
-            const parts = [
-              ...(a.add ?? []).map((l) => `+${l}`),
-              ...(a.remove ?? []).map((l) => `-${l}`),
-            ];
-            return {
-              program: 'az',
-              args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=<merged with live tags: ${parts.join(', ')}>`, '--output', 'json'],
-            };
-          }
-          const removeSet = new Set((a.remove ?? []).map((l) => l.toLowerCase()));
-          const merged = currentLabels.filter((l) => !removeSet.has(l.toLowerCase()));
-          for (const l of a.add ?? []) {
-            if (!merged.some((m) => same(m, l))) merged.push(l);
-          }
-          return {
-            program: 'az',
-            args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=${merged.join('; ')}`, '--output', 'json'],
-          };
-        }
-        case 'defer': {
-          const label = deferLabelOf(a);
-          if (currentLabels === undefined) {
-            return {
-              program: 'az',
-              args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=<merged with live tags: +${label}>`, '--output', 'json'],
-            };
-          }
-          const merged = currentLabels.some((l) => same(l, label)) ? [...currentLabels] : [...currentLabels, label];
-          return {
-            program: 'az',
-            args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--fields', `System.Tags=${merged.join('; ')}`, '--output', 'json'],
-          };
-        }
         case 'milestone':
           if (a.milestone === null || a.milestone === undefined) {
             return { program: 'az', args: ['boards', 'work-item', 'update', '--id', n, '--org', orgUrl, '--output', 'json'], unsupported: 'Azure Boards work items require an iteration path; assign a root iteration instead of null' };
@@ -1262,17 +1159,6 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
               ...(a.body !== undefined ? ['--description', a.body] : []),
             ],
           };
-        case 'labels':
-          return {
-            program: 'acli',
-            args: [
-              'jira', 'workitem', 'edit', '--key', key,
-              ...((a.add ?? []).length ? ['--add-labels', (a.add ?? []).join(',')] : []),
-              ...((a.remove ?? []).length ? ['--remove-labels', (a.remove ?? []).join(',')] : []),
-            ],
-          };
-        case 'defer':
-          return { program: 'acli', args: ['jira', 'workitem', 'edit', '--key', key, '--add-labels', deferLabelOf(a)] };
         case 'milestone':
           return {
             program: 'acli',
@@ -1302,9 +1188,6 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
         }
       }
     }
-
-    case 'pasted':
-      return { program: 'pasted', args: [], unsupported: 'pasted mode has no tracker CLI; apply approved actions manually' };
   }
 }
 
@@ -1412,12 +1295,15 @@ function viewIssue(plan: Plan, a: Action, tracker: TrackerKind, run: ToolRunner)
     const [org = ''] = plan.repo.split('/');
     rawOut = callTool(run, 'az', ['boards', 'work-item', 'show', '--id', n, '--org', `https://dev.azure.com/${org}`, '--expand', 'relations', '--output', 'json']);
   } else if (tracker === 'acli') {
-    rawOut = callTool(run, 'acli', ['jira', 'workitem', 'view', `${plan.repo}-${n}`, '--json']);
+    rawOut = callTool(run, 'acli', ['jira', 'workitem', 'view', `${plan.repo}-${n}`, '--fields', '*all', '--json']);
   } else {
     throw new Refused('pasted mode has no tracker CLI to read or apply');
   }
 
   const parsed = JSON.parse(rawOut) as Record<string, unknown>;
+  if (tracker === 'acli' && (a.kind === 'labels' || a.kind === 'defer') && ticketLabels(parsed) === null) {
+    throw new Error('acli printed the ticket without its labels, which the write needs to keep');
+  }
   const norm = normalizeIssue(parsed, a.issue);
   let comments = norm.comments.nodes.map((c) => ({
     author: c.author?.login ?? null,
@@ -1744,7 +1630,8 @@ function ghWriters(repo: string, run: ToolRunner): (login: string) => boolean {
 }
 
 function runCli(argv: readonly string[], cwd: string, print: (s: string) => void): number {
-  const usage = 'usage: node backlog.mts fetch <repo-or-target> [--tracker gh|glab|tea|fj|az|acli|pasted] [--state open|closed|all] [--from <file>] [--trusted-only] | apply --plan <file> [--tracker <name>] [--apply] | panel <verdict file> <verdict file>... | spec <reply file> | ready-check <body file> [--json] | mode [--json]';
+  const usage = `usage: node backlog.mts fetch <repo-or-target> [--tracker gh|glab|tea|fj|az|acli|pasted] [--state open|closed|all] [--from <file>] [--trusted-only] | apply --plan <file> [--tracker <name>] [--apply] | panel <verdict file> <verdict file>... | spec <reply file> | ready-check <body file> [--json] | ${RISK_LABEL_USAGE} | mode [--json]`;
+  if (argv[0] === 'risk-label') return riskLabelCommand(argv.slice(1), print);
   let parsed;
   try {
     parsed = parseArgs({
@@ -1838,7 +1725,7 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
   }
 
   if (command === 'apply' && rest.length === 0 && values.plan && !values.state && !values.from && !values['trusted-only'] && !values.json) {
-    const plan = parsePlan(jsonFile(values.plan), trackerHint);
+    const plan = parsePlan(jsonFile(values.plan), trackerHint, riskPrefix({ cwd }).prefix);
     const dir = ledgerDir(git(cwd, 'rev-parse', '--show-toplevel'));
     const log = readLog(dir);
     if (!values.apply) {

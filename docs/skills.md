@@ -7,7 +7,7 @@ Every skill runs standalone with Node.js built-ins and zero external runtime dep
 | `research` | Researches a question or items, citing a source and a confidence per claim. |
 | `scout` | Reports upstream changes in a repository's tools and dependencies. |
 | `kaizen` | Summarizes recent local session history, ranks mishap log causes and proposes improvements for the user to decide. On Claude Code, Codex and Antigravity, a SessionStart hook tells each session how to record mishaps. |
-| `refine` | Refines one ticket into a ready spec with Goal, Done when checks, risk class and size S, M or L across gh, glab, tea, fj, az, acli or pasted text; `refine split` splits an L ticket on request. |
+| `refine` | Refines one ticket into a ready spec with Goal, Done when checks, risk class with its label, and size S, M or L across gh, glab, tea, fj, az, acli or pasted text; `refine split` splits an L ticket on request. |
 | `spec` | Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. |
 | `shape` | Plans and refines one or more goals using composable checklist templates, then renders settled decisions and open questions in one bulk text. |
 | `backlog` | Cleans up an issue backlog on evidence across gh, glab, tea, fj, az, acli or pasted exports: verifies issues against code and releases, maps duplicates and dependencies, refines specs and applies approved changes. |

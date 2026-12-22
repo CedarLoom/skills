@@ -46,7 +46,7 @@ The layers hold only while CI enforces them. The plan names the check; the first
 
 ## File
 
-One issue per coherent change, in build order, with Goal, Why (file and line), Done when items with a check command each, risk class and size as the `refine` skill defines them (without it: S, M or L, L when the parts touch the same files or cannot ship alone). No tiny tickets. Fold into an existing open issue where one fits; link related ones instead of duplicating them. Each issue names the issues it waits for (the tracker's blocked-by link where it has one). Write each issue's number into the plan file. Order:
+One issue per coherent change, in build order, with Goal, Why (file and line), Done when items with a check command each, risk class and size as the `refine` skill defines them (without it: S, M or L, L when the parts touch the same files or cannot ship alone). No tiny tickets. Fold into an existing open issue where one fits; link related ones instead of duplicating them. Each issue names the issues it waits for (the tracker's blocked-by link where it has one). Set each issue's risk label by the `refine` skill's `references/trackers.md` (Risk label); without that skill, its `**Risk:**` line stands alone. Write each issue's number into the plan file. Order:
 
 1. The safety net: type checking and tests over every file the moves touch.
 2. Leaf moves that break cycles, together with the layer check that proves them. Where moving a whole file keeps a cycle, the move extracts the leaf helper the other side imports into its own module, its body unchanged; a new package or build target the moves land in is scaffolded in the same issue, before the first move into it.
