@@ -189,6 +189,25 @@ test('readyCheck gives the same verdict across valid, invalid and drifted bare-n
       ],
       warnings: [],
     },
+    {
+      name: 'Starts after takes an underscore owner and refuses a .git repository or a .. segment',
+      body: [
+        '**Goal:** Order the work.',
+        '**Done when:**',
+        '- Passes check. Check: `node --test`',
+        '**Risk:** routine',
+        '**Size:** S',
+        '**Starts after:** _owner/repo#1, owner/repo.git#2, owner/../repo#3',
+      ].join('\n'),
+      ok: false,
+      size: 'S',
+      doneCount: 1,
+      problems: [
+        'starts after: owner/repo.git#2, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+        'starts after: owner/../repo#3, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+      ],
+      warnings: [],
+    },
   ];
 
   for (const c of cases) {

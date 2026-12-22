@@ -23,7 +23,9 @@ export function unusedExports(files) {
   const canonical = (path) => path.replace(COPY, 'lib/');
   const used = new Map();
   for (const [path, text] of files) {
-    for (const [, list, spec] of [...text.matchAll(IMPORTED), ...text.matchAll(AWAITED)]) {
+    // A commented-out import uses nothing.
+    const code = text.replace(/^\s*\/\/.*$/gm, '');
+    for (const [, list, spec] of [...code.matchAll(IMPORTED), ...code.matchAll(AWAITED)]) {
       const target = canonical(posix.join(posix.dirname(path), spec));
       const names = used.get(target) ?? new Set();
       used.set(target, names);

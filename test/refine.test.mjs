@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { lintSkill } from '../.github/scripts/skill-lint.mjs';
 import { readFrontMatter } from '../skills/audit/scripts/lint.mts';
 import { detectMode } from '../lib/detect.mts';
-import { BadInput, readyCheck } from '../lib/ready-check.mts';
+import { readyCheck } from '../lib/ready-check.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/refine');

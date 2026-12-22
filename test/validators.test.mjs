@@ -269,7 +269,7 @@ test('unusedExports counts an import of a synced copy for its lib/ original and 
   const files = new Map([
     ['lib/a.mts', 'export const used = 1;\nexport function unused() {}\n'],
     ['skills/x/scripts/lib/a.mts', 'export const used = 1;\nexport function unused() {}\n'],
-    ['skills/x/scripts/run.mts', "import {\n  used,\n} from './lib/a.mts';\n"],
+    ['skills/x/scripts/run.mts', "import {\n  used,\n} from './lib/a.mts';\n// import { unused } from './lib/a.mts';\n"],
   ]);
   assert.deepEqual(unusedExports(files), ['lib/a.mts: unused']);
 });
