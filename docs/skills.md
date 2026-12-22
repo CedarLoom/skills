@@ -14,6 +14,7 @@ Every skill runs standalone with Node.js built-ins and zero external runtime dep
 | `audit` | Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. |
 | `maintain` | Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI, forge settings and docs, or a review of every file and feature. The forge is where your code is hosted and its rules live (GitHub, GitLab, Gitea, Forgejo or Azure DevOps). It starts on a clean working tree. |
 | `restructure` | Restructures a codebase to a layered target: maps modules and import cycles, writes the target layout, files the work as refined issues in build order and builds them as reviewable pull requests, moves before behavior changes. |
+| `second-opinion` | Asks models of several vendors the same question through their agent CLIs (Claude Code, Codex, Antigravity, OpenCode), read-only and side by side, and compares the answers: verdict, agreement, differences and what stays open. It sends the question and copies of the files you name to those vendors. Only you start it. |
 
 ## Use
 
