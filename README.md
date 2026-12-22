@@ -2,11 +2,13 @@
 
 [![Sponsor](https://img.shields.io/badge/Sponsor-eikelandin-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/eikelandin)
 
-Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain, restructure, revive and catch-up.
+Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain, restructure, revive, second-opinion and catch-up.
 
 ## Install
 
 One plugin, `cedarloom-skills`, carries every skill and the kaizen mishap hook. It needs Node.js `>=22.18.0 <23` or `>=24.3.0`.
+
+**Windows is not supported yet.** The scripts are not tested there, and they cannot start a CLI that npm installed, such as `cedarloom`.
 
 - **Claude Code:** `claude plugin marketplace add CedarLoom/skills#stable && claude plugin install cedarloom-skills@cedarloom-skills`
 - **Codex:** `codex plugin marketplace add CedarLoom/skills@stable && codex plugin add cedarloom-skills@cedarloom-skills`
@@ -16,7 +18,7 @@ One plugin, `cedarloom-skills`, carries every skill and the kaizen mishap hook. 
 
 ## Quick start
 
-Ask for a skill's work by its command: `/refine` in Claude Code and Antigravity, `$cedarloom-skills:refine` in Codex.
+Ask for a skill's work by its command: `/refine` in Claude Code and Antigravity, `$cedarloom-skills:refine` in Codex. Except in Antigravity, no skill starts by itself from plain words: each waits for its command or a CedarLoom flow step ([who starts a skill](docs/skills.md#who-starts-a-skill)).
 
 ## Docs
 

@@ -2,4 +2,4 @@ interface:
   display_name: "Refine"
   short_description: "Refine one ticket into a ready spec"
 policy:
-  allow_implicit_invocation: true
+  allow_implicit_invocation: false

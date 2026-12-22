@@ -1,6 +1,7 @@
 ---
 name: audit
-description: "Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. Use when asked, or before a cleanup or release."
+description: "Audits instructions, docs, code or doc drift with file and line evidence; `fix` applies findings on approval."
+disable-model-invocation: true
 argument-hint: "[fix] <path | instructions | docs | drift [path] | code> [token budget]"
 metadata:
   writes: "Report: nothing, a numbered list of findings in the conversation. Fix: the approved cuts and diffs in the working tree, uncommitted; the protect list, the baseline and, for a target outside the default, include in .github/token-budget.json; a cut plan in a temporary folder."

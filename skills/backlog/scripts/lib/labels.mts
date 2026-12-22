@@ -1,5 +1,7 @@
 // Issue labels of backlog and refine: the tracker commands that change them, and the rules of the risk label.
 // The risk label's commands are printed, never run here: the session runs them, so a guard on its commands sees each one.
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { cedarLoomJson, detectCedarLoom } from './detect.mts';
 import type { DetectOptions } from './detect.mts';
@@ -38,8 +40,16 @@ export function formatCommand(program: string, args: readonly string[]): string 
   return [program, ...args].map(shellQuote).join(' ');
 }
 
+interface LabelCall {
+  readonly program: string;
+  readonly args: readonly string[];
+  /** The request body, where the args name `-` as its file. */
+  readonly stdin?: string;
+}
+
 // One command that adds and removes labels. `current` holds the issue's labels: Azure replaces all tags in one write, and
 // the acli reference does not say whether --labels adds or replaces, so both get the full list; without it a placeholder.
+// `rev` is the Azure revision `current` was read at: the write fails on any other, so it drops no tag set since.
 export function labelCall(
   tracker: LabelTracker,
   repo: string,
@@ -47,7 +57,8 @@ export function labelCall(
   add: readonly string[],
   remove: readonly string[],
   current?: readonly string[],
-): { readonly program: string; readonly args: readonly string[] } {
+  rev?: number,
+): LabelCall {
   const each = (flag: string, names: readonly string[]) => names.flatMap((name) => [flag, name]);
   const joined = (flag: string, names: readonly string[]) => (names.length ? [flag, names.join(',')] : []);
   const kept = (current ?? []).filter((name) => !remove.some((r) => same(r, name)));
@@ -62,14 +73,23 @@ export function labelCall(
       return { program: 'tea', args: ['issues', 'edit', issue, '--repo', repo, ...joined('--add-labels', add), ...joined('--remove-labels', remove)] };
     case 'fj':
       return { program: 'fj', args: ['issue', 'edit', `${repo}#${issue}`, 'labels', ...each('--add', add), ...each('--rm', remove)] };
-    case 'az':
+    case 'az': {
+      if (current !== undefined && rev === undefined) throw new BadInput('the Azure work item was read without its rev, which the write needs to keep newer tags');
+      const [org = '', project = ''] = repo.split('/');
       return {
         program: 'az',
+        // `az boards work-item update` takes no revision to test.
         args: [
-          'boards', 'work-item', 'update', '--id', issue, '--org', `https://dev.azure.com/${repo.split('/')[0] ?? ''}`,
-          '--fields', `System.Tags=${current === undefined ? `<merged with live tags: ${changes}>` : merged.join('; ')}`, '--output', 'json',
+          'devops', 'invoke', '--area', 'wit', '--resource', 'workItems', '--route-parameters', `project=${project}`, `id=${issue}`,
+          '--org', `https://dev.azure.com/${org}`, '--http-method', 'PATCH', '--media-type', 'application/json-patch+json',
+          '--api-version', '7.1', '--in-file', '-', '--output', 'json',
         ],
+        stdin: JSON.stringify([
+          { op: 'test', path: '/rev', value: rev ?? '<live rev>' },
+          { op: current?.length === 0 ? 'add' : 'replace', path: '/fields/System.Tags', value: current === undefined ? `<merged with live tags: ${changes}>` : merged.join('; ') },
+        ]),
       };
+    }
     case 'acli': {
       const labels = current === undefined ? `<merged with live labels: ${changes}>` : merged.join(',');
       return {
@@ -85,9 +105,18 @@ export function labelCall(
   }
 }
 
+// Attaches a GitLab label by its id: `glab issue update --label` takes names and creates one that is gone.
+function glabAttach(repo: string, issue: string, id: string): LabelCall {
+  const input = `projectPath: ${JSON.stringify(repo)}, iid: ${JSON.stringify(issue)}, addLabelIds: [${JSON.stringify(id)}]`;
+  return { program: 'glab', args: ['api', 'graphql', '-f', `query=mutation { updateIssue(input: { ${input} }) { errors issue { labels { nodes { title } } } } }`] };
+}
+
 // The prefix of the risk labels (`labels.risk` of the CedarLoom config, else the default) and whether CedarLoom is active.
 export function riskPrefix(options: DetectOptions = {}): { readonly prefix: string; readonly active: boolean } {
-  if (!detectCedarLoom(options)) return { prefix: DEFAULT_PREFIX, active: false };
+  if (!detectCedarLoom(options)) {
+    if ((options.env ?? process.env)['CEDARLOOM_ACTIVE'] === '1') throw new BadInput('CedarLoom is active, but cedarloom capabilities --json failed, so the prefix of the risk labels is unknown');
+    return { prefix: DEFAULT_PREFIX, active: false };
+  }
   const config = cedarLoomJson(['config', 'show', '--json'], { ...options, timeoutMs: CONFIG_TIMEOUT_MS });
   if (config === null) throw new BadInput('cedarloom config show --json failed, so the prefix of the risk labels is unknown');
   const labels = config['labels'];
@@ -99,9 +128,12 @@ export function riskPrefix(options: DetectOptions = {}): { readonly prefix: stri
 
 const levelOf = (name: string, prefix: string): number => RISK_LEVELS.findIndex((level) => same(name, `${prefix}${level}`));
 const isRiskLabel = (name: string, prefix: string): boolean => levelOf(name, prefix) >= 0;
-// Whether a label name a CLI gets sets a risk label, also inside a list or quotes the CLI would take apart.
-export const namesRiskLabel = (text: string, prefix: string = DEFAULT_PREFIX): boolean =>
-  text.split(/[;,\p{Cc}]/u).some((name) => isRiskLabel(name.replace(/["'\p{Cf}]/gu, '').trim(), prefix.trim()));
+// Whether a label name a CLI gets sets a risk label, also inside a list or quotes the CLI would take apart. A `;` parts
+// Azure tags, but CedarLoom also allows one in a prefix.
+export const namesRiskLabel = (text: string, prefix: string = DEFAULT_PREFIX): boolean => {
+  const clean = (name: string) => name.replace(/["'\p{Cf}]/gu, '').trim();
+  return text.split(/[,\p{Cc}]/u).some((name) => [name, ...name.split(';')].some((part) => isRiskLabel(clean(part), clean(prefix))));
+};
 
 interface RiskLabelPlan {
   /** The label the issue ends up with; null where the repository has none of the class. */
@@ -151,14 +183,16 @@ function listedLabels(value: unknown): string[] | null {
   return found.includes(null) ? null : found.flatMap((labels) => labels ?? []);
 }
 
-function readLabels(file: string, labelsOf: (value: unknown) => string[] | null): string[] {
+function readJson(file: string): unknown {
   const text = readRegularFile(file);
-  let value: unknown;
   try {
-    value = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     throw new BadInput(`${file}: not JSON`);
   }
+}
+
+function readLabels(file: string, labelsOf: (value: unknown) => string[] | null, value: unknown = readJson(file)): string[] {
   const labels = labelsOf(value);
   if (labels === null) throw new BadInput(`${file}: holds no labels field (read it with its labels)`);
   return labels;
@@ -187,10 +221,11 @@ function targetOf(ref: string, given: string | undefined, active: boolean): { re
   if (!repo || !issue) throw new BadInput(`--issue ${shown(ref)}: expected owner/repo#n or KEY-n`);
   const tracker = given === undefined ? undefined : LABEL_TRACKERS.find((name) => name === given);
   if (given !== undefined && tracker === undefined) throw new BadInput(`unknown tracker ${shown(given)}: expected one of ${LABEL_TRACKERS.join(', ')}`);
+  if (active && tracker !== undefined && tracker !== 'cedarloom') throw new BadInput('CedarLoom is active and writes the label itself: leave out --tracker');
   const depth = repo.split('/').length;
-  const picked = tracker ?? (active ? 'cedarloom' : depth === 1 ? 'acli' : undefined);
-  // Every host takes owner/repo#n: a guess could write to another repository of that name.
-  if (picked === undefined) throw new BadInput(`--issue ${shown(ref)} needs --tracker, one of ${LABEL_TRACKERS.join(', ')}`);
+  const picked = tracker ?? (active ? 'cedarloom' : undefined);
+  // Every host takes owner/repo#n, and Jira and Linear both KEY-n: a guess could write to another ticket of that name.
+  if (picked === undefined) throw new BadInput(`--issue ${shown(ref)} needs --tracker, one of ${LABEL_TRACKERS.join(', ')} (CedarLoom was not found: where it is active, report that instead)`);
   if (picked !== 'cedarloom' && (picked === 'acli') !== (depth === 1)) throw new BadInput(`--issue ${shown(ref)} is no ${picked} reference`);
   return { tracker: picked, repo, issue };
 }
@@ -212,8 +247,17 @@ export function riskLabelCommand(argv: readonly string[], print: (line: string) 
 
   const { prefix, active } = riskPrefix();
   const target = values.issue === undefined ? null : targetOf(values.issue, values.tracker, active);
-  const ticket = values.ticket === undefined ? [] : readLabels(values.ticket, ticketLabels);
-  const listed = values['repo-labels'] === undefined ? null : readLabels(values['repo-labels'], listedLabels);
+  const view = values.ticket === undefined ? null : readJson(values.ticket);
+  const ticket = values.ticket === undefined ? [] : readLabels(values.ticket, ticketLabels, view);
+  const rev = isObject(view) && typeof view['rev'] === 'number' ? view['rev'] : undefined;
+  const list = values['repo-labels'] === undefined ? null : readJson(values['repo-labels']);
+  const listed = values['repo-labels'] === undefined ? null : readLabels(values['repo-labels'], listedLabels, list);
+  const attach = (repo: string, issue: string, name: string): LabelCall => {
+    const entry = Array.isArray(list) ? list.find((label: unknown) => isObject(label) && label['name'] === name) : undefined;
+    const id: unknown = isObject(entry) ? entry['id'] : undefined;
+    if (typeof id !== 'number') throw new BadInput(`${values['repo-labels'] ?? '--repo-labels'}: holds no id of the label ${shown(name)} (read it with glab api)`);
+    return glabAttach(repo, issue, String(id));
+  };
   // Jira and Linear list no labels for a session, so there CedarLoom's own label names count as present.
   const unlisted = active && (target === null || !target.repo.includes('/'));
   const plan = planRiskLabel(risk, prefix, ticket, listed ?? (unlisted ? null : []));
@@ -225,20 +269,26 @@ export function riskLabelCommand(argv: readonly string[], print: (line: string) 
   }
 
   // Adding comes first, in a command of its own: a refused removal then leaves the higher label, which counts, in place.
-  const commands = (add: readonly string[], remove: readonly string[]): string[] => {
+  const commands = (add: readonly string[], remove: readonly string[], use: string): string[] => {
     if (target === null || add.length + remove.length === 0) return [];
     const single = target.tracker === 'az' || add.length === 0 || remove.length === 0;
     const steps: (readonly [readonly string[], readonly string[]])[] = single ? [[add, remove]] : [[add, []], [[], remove]];
     const live = ticket.filter((name) => !remove.includes(name));
     return steps.map(([a, r]) => {
-      const call = labelCall(target.tracker, target.repo, target.issue, a, r, live);
-      const line = formatCommand(call.program, call.args);
-      if (UNPRINTABLE.test(line)) throw new BadInput('a label of the issue holds a control character: set the risk label by hand');
+      const [first] = a;
+      const call = target.tracker === 'glab' && first !== undefined
+        ? attach(target.repo, target.issue, first)
+        : labelCall(target.tracker, target.repo, target.issue, a, r, live, rev);
+      // az reads a request body from a file only; it goes beside the ticket file, one per use.
+      const body = `${resolve(values.ticket ?? '')}.${use}.json`;
+      const line = `${formatCommand(call.program, call.stdin === undefined ? call.args : call.args.map((arg) => (arg === '-' ? body : arg)))}${call.stdin === undefined ? '' : `\n  with ${call.stdin}`}`;
+      if (UNPRINTABLE.test(line.replace('\n', ''))) throw new BadInput('a label of the issue holds a control character: set the risk label by hand');
+      if (call.stdin !== undefined) writeFileSync(body, call.stdin);
       return line;
     });
   };
 
-  const writes = commands(plan.add, plan.remove);
+  const writes = commands(plan.add, plan.remove, 'run');
   print(`risk label: ${plan.label}${plan.add.length ? '' : ' (already set)'}${plan.remove.length ? `, replaces ${plan.remove.join(', ')}` : ''}`);
   for (const line of writes) print(`run: ${line}`);
   if (writes.length) print('Run them in this order. If one is refused, stop there, give the user that exact command and each one after it, and go on with the other work. Write the label no other way.');
@@ -246,7 +296,7 @@ export function riskLabelCommand(argv: readonly string[], print: (line: string) 
     print(`propose only: the Risk line says ${risk}, below the label. Only the user lowers it${plan.lower === null ? `, and ${why}` : ` to ${plan.lower}`}.`);
     const { lower } = plan;
     const others = ticket.filter((name) => isRiskLabel(name, prefix) && name !== lower);
-    if (lower !== null) for (const line of commands([lower], others)) print(`user: ${line}`);
+    if (lower !== null) for (const line of commands(ticket.includes(lower) ? [] : [lower], others, 'user')) print(`user: ${line}`);
   }
   return 0;
 }

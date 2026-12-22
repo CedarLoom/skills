@@ -1,6 +1,6 @@
 ---
 name: backlog
-description: "Cleans up an issue backlog on evidence across gh, glab, tea, fj, az, acli or pasted exports: verifies issues against code and releases, maps duplicates and dependencies, refines specs and applies approved changes. Use before a release, after heavy work or as recurring upkeep."
+description: "Cleans up an issue backlog on evidence: verifies issues, maps duplicates and dependencies, refines specs and applies approved changes."
 disable-model-invocation: true
 argument-hint: "[scope] [quick | standard | deep | exhaustive] [minimal | balanced | collaborative | strict] [audit-only | plan-and-apply | autonomous | recurring] [resume]"
 metadata:

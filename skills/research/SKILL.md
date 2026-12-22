@@ -1,6 +1,7 @@
 ---
 name: research
-description: "Researches a question or items, citing a source and a confidence per claim. Use when asked to research, compare options or survey sources."
+description: "Researches a question or items, citing a source and a confidence per claim."
+disable-model-invocation: true
 argument-hint: "<task>"
 metadata:
   writes: "Notes outside the repository, or a named note file in it for a result a later task builds on."

@@ -61,7 +61,7 @@ function initGitRepo(root) {
 }
 
 function runCli(scriptPath, args, { cwd = ROOT, pathEnv = '', extraEnv = {} } = {}) {
-  const env = { ...process.env, PATH: pathEnv, ...extraEnv };
+  const env = { ...process.env, CEDARLOOM_ACTIVE: '', PATH: pathEnv, ...extraEnv };
   return spawnSync(process.execPath, [scriptPath, ...args], {
     cwd,
     env,
@@ -496,20 +496,25 @@ test('applyPlan supports Azure tag/iteration/comments, Jira Blocks/comments filt
   let iteration = 'myproj\\Sprint 1';
   const azComments = [];
   let updatedAt = PLANNED;
-  const azRun = (program, args) => {
+  let rev = 5;
+  const azRun = (program, args, input) => {
     assert.equal(program, 'az');
     if (args[2] === 'show') {
       return JSON.stringify({
         id: 4,
+        rev,
         fields: { 'System.Title': 'T', 'System.State': 'Active', 'System.ChangedDate': updatedAt, 'System.Tags': tags, 'System.IterationPath': iteration },
       });
     }
-    if (args[0] === 'devops' && args[1] === 'invoke') {
+    if (args.includes('PATCH')) {
+      const [check, write] = JSON.parse(input);
+      assert.deepEqual(check, { op: 'test', path: '/rev', value: rev }, 'the write is refused at any other revision');
+      assert.deepEqual([write.op, write.path], ['replace', '/fields/System.Tags']);
+      tags = write.value;
+    } else if (args[0] === 'devops' && args[1] === 'invoke') {
       return JSON.stringify({ comments: azComments });
     }
-    if (args.includes('--fields')) {
-      tags = args[args.indexOf('--fields') + 1].replace(/^System\.Tags=/, '');
-    }
+    rev += 1;
     if (args.includes('--iteration')) {
       iteration = args[args.indexOf('--iteration') + 1];
     }
@@ -599,7 +604,7 @@ test('applyPlan supports Azure tag/iteration/comments, Jira Blocks/comments filt
     assert.ok(prev[0].unsupported, `expected unsupported note for ${tracker} duplicate close`);
   }
   const azDeferPreview = preview(makePlan([{ id: 'zd1', issue: 4, kind: 'defer' }], { repo: 'myorg/myproj', tracker: 'az' }), []);
-  assert.match(azDeferPreview[0].command, /merged with live tags: \+deferred/);
+  assert.match(azDeferPreview[0].stdin, /merged with live tags: \+deferred/);
 
   // Non-gh tracker comment does not trust another author's pre-existing marker comment.
   {

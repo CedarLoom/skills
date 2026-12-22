@@ -1,6 +1,6 @@
 ---
 name: maintain
-description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI, forge and docs, or a review of every file and feature. Use when asked, on a clean working tree; a pass nobody can answer audits only."
+description: "Runs an optimization and hardening pass over a repository, or reviews every file and feature; changes only what is approved."
 disable-model-invocation: true
 argument-hint: "[full | incremental <categories, paths> | targeted <problem> | recurring | resume | review [<repositories>] [to <report folder>]] [audit-only] [conservative | balanced | extensive] [once | <n> passes | converge]"
 metadata:
@@ -25,19 +25,19 @@ A setting missing (none in `review`): ask once for all of them, recommending `fu
 
 ## Categories
 
-Run each one the mode selects and the repository supports; read a reference file only when its category runs.
+Run each one the mode selects and the repository supports; read a reference file only when its category runs. For `cleanup`, `docs` and `instructions`, read `<skill folder>/../audit/SKILL.md` now (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`) and follow it in report mode with the target named below; where the file is missing, do that check by reading.
 
-- `cleanup`: a code audit skill, when installed; then duplicated code, unused files, exports, options and dependencies with the stack's tools from [tools.md](references/tools.md), each finding read in the code.
+- `cleanup`: the audit with target `code`; then duplicated code, unused files, exports, options and dependencies with the stack's tools from [tools.md](references/tools.md), each finding read in the code.
 - `architecture`: cycles, shallow or forwarding modules, one source of truth, semantic duplicates, documented against actual structure: [architecture.md](references/architecture.md).
 - `dependencies`: advisories, grouped updates and their changelogs: [dependencies.md](references/dependencies.md).
 - `pins` that no update bot covers (`pkg@x.y.z` in docs, scripts, Dockerfiles): compare each with the newest release that is at least 3 days old. List the bumps (package, pinned, newest). Each accepted bump changes every occurrence on a branch. Recorded benchmark or release pins stay.
-- `debt`: each `shortcut:` comment is still valid, upgraded, or becomes an issue (when installed, a debt-ledger skill lists them and the `refine` skill files it with its risk label).
+- `debt`: each `shortcut:` comment is still valid, upgraded, or becomes an issue (a debt-ledger skill lists them, when installed; file it by `<skill folder>/../refine/SKILL.md`, which sets its risk label).
 - `performance`: measured hot paths: [performance.md](references/performance.md).
 - `hardening`: security and reliability: [hardening.md](references/hardening.md).
 - `build`: build, tooling and CI: [build.md](references/build.md).
 - `forge`, where code is hosted and its rules live (GitHub, GitLab, Gitea, Forgejo or Azure DevOps), checked and changed as code: [forge.md](references/forge.md).
-- `docs`: check documentation claims against the code for drift (run the `audit` skill with target `drift`, when installed).
-- `instructions`: check instruction files, skills, hooks and agent configs (run the `audit` skill with target `instructions`, when installed). Where your agent notes name a skill audit command, run it too.
+- `docs`: check documentation claims against the code for drift (the audit with target `drift`).
+- `instructions`: check instruction files, skills, hooks and agent configs (the audit with target `instructions`). Where your agent notes name a skill audit command, run it too.
 - `tests`, last because it is the longest: speed, flakiness and a mutation audit: [test-audit.md](references/test-audit.md). It sets the time and memory bounds for the run.
 - `hygiene`: merged branches and worktrees, stopped containers, tickets in the project's tracker that the merged work already closed. Open requests and sessions that went sideways: suggest a triage skill and a retro skill, when installed; the user starts them.
 

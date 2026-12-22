@@ -1,6 +1,6 @@
 ---
 name: catch-up
-description: "Says in a few lines what the current chat or worker is for, where it stands and whether it is still needed. Use when returning to an old, long or forgotten chat."
+description: "Says in a few lines what the current chat or worker is for, where it stands and whether it is still needed."
 disable-model-invocation: true
 metadata:
   writes: "Nothing, except the remote-tracking branches a `git fetch` updates."
