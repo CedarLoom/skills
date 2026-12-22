@@ -4,10 +4,21 @@ name: Release
 # GitHub Release on v<x.y.z>, pushes the plugin's `<plugin>--v<x.y.z>` tag, fast-forwards `stable`,
 # publishes `@cedarloom/skills` to npm via OIDC trusted publishing (the tarball is built first, in a job without that identity; the npm job publishes it from the `npm` environment the trusted publisher names, on main only), and then asks CedarLoom/cedarloom to move its skills pin
 # (its workflow Skills pin; its hourly schedule is the fallback).
+#
+# The Release, the plugin tag and stable are written with the release App's token: once main has changed a workflow file
+# after the release commit, GitHub refuses them without the Workflows permission, which GITHUB_TOKEN cannot hold.
+# A release whose publish did not complete is finished by a manual run from main that names its tag, whether or not the
+# tag exists yet; every step skips what an earlier run did.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Finish the release v<x.y.z> whose publish did not complete (a release commit on main)'
+        required: false
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -47,9 +58,37 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
+    outputs:
+      # Not named sha, commit or head: CodeQL takes a checkout of such a name for a pull request head. It is a commit on main.
+      revision: ${{ steps.rel.outputs.revision }}
     steps:
+      # The release commit: the commit of this run, or, for a run that finishes a release, the commit of its tag, and
+      # while the tag does not exist yet the merge commit of the release pull request still pending.
+      - id: rel
+        name: The release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          if [ -z "$TAG_INPUT" ]; then
+            sha=$GITHUB_SHA
+          else
+            [[ "$TAG_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag $TAG_INPUT is no v<x.y.z>"; exit 1; }
+            [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::a release is finished from main only"; exit 1; }
+            sha=$(gh api "repos/$REPO/git/matching-refs/tags/$TAG_INPUT" --jq ".[] | select(.ref == \"refs/tags/$TAG_INPUT\") | .object.sha")
+            [ -n "$sha" ] || sha=$(gh pr list --repo "$REPO" --base main --state merged --label 'autorelease: pending' --json mergeCommit --jq '.[0].mergeCommit.oid // empty')
+            [ -n "$sha" ] || { echo "::error::no tag $TAG_INPUT and no merged release pull request is pending"; exit 1; }
+            state=$(gh api "repos/$REPO/compare/$sha...$GITHUB_SHA" --jq .status)
+            case "$state" in identical|ahead) ;; *) echo "::error::$TAG_INPUT ($sha) is not on main"; exit 1 ;; esac
+            version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$sha" --jq .content | base64 -d | jq -er '."."')
+            [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not the version of commit $sha ($version)"; exit 1; }
+          fi
+          echo "revision=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.rel.outputs.revision }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -71,12 +110,15 @@ jobs:
     # Only main releases: a dispatch on another ref creates no release, tag or stable move that no later run could publish.
     if: ${{ github.repository == 'CedarLoom/skills' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    # The release App's private key is a secret of this environment, which only main may deploy to.
+    environment: release
     timeout-minutes: 30
     concurrency:
       group: ${{ github.workflow }}-release-${{ github.sha }}
       cancel-in-progress: false
+    # The job's own token reads and labels the release pull request; the App token writes the Release, tag and stable.
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
       issues: write
     outputs:
@@ -84,26 +126,49 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      SHA: ${{ github.sha }}
+      SHA: ${{ needs.build.outputs.revision }}
     steps:
       - id: pr
         name: Find the merged release pull request
         run: |
           pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and any(.labels[]; .name == "autorelease: pending"))][0].number // empty')
           echo "number=$pr" >> "$GITHUB_OUTPUT"
+      - id: app-token
+        if: ${{ steps.pr.outputs.number != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
       - if: ${{ steps.pr.outputs.number != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: # zizmor: ignore[artipacked] the job pushes stable and the plugin tag with these credentials
+          ref: ${{ needs.build.outputs.revision }}
           fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+      # A run that finds the release pull request already labelled tagged still publishes what is left: the version is
+      # then the manifest's at the release commit, and only where the tag v<version> is that commit.
       - id: v
-        if: ${{ steps.pr.outputs.number != '' }}
         name: Version to release
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+          TAG_INPUT: ${{ inputs.tag }}
         run: |
-          version=$(jq -er '."."' .release-please-manifest.json)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          version=
+          if [ -n "$PR" ]; then
+            version=$(jq -er '."."' .release-please-manifest.json)
+          elif [ "$GITHUB_EVENT_NAME" = push ] || [ -n "$TAG_INPUT" ]; then
+            version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$SHA" --jq .content | base64 -d | jq -er '."."')
+            tagged=$(gh api "repos/$REPO/git/ref/tags/v$version" --jq .object.sha 2>/dev/null || true)
+            [ "$tagged" = "$SHA" ] || version=
+          fi
+          [ -z "$TAG_INPUT" ] || [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not released from commit $SHA ($version)"; exit 1; }
+          [ -z "$version" ] || echo "version=$version" >> "$GITHUB_OUTPUT"
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
         env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ steps.v.outputs.version }}
         run: |
           notes=$(awk -v v="$VERSION" '/^## /{if (f) exit; if (!index($0, "[" v "]") && !index($0, "## " v " ")) exit; f=1; next} f' CHANGELOG.md)

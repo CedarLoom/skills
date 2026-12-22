@@ -107,3 +107,39 @@ test('release.yml creates one Release on v<version> and pushes the plugin <plugi
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Runs the step "The release commit" with a stub gh that answers by its arguments.
+function releaseCommit({ tag, ref = 'refs/heads/main', tagged = '', pending = 'c0ffee', compare = 'ahead', manifest = '0.8.0' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-release-commit-'));
+  try {
+    const content = Buffer.from(JSON.stringify({ '.': manifest })).toString('base64');
+    const stubs = `gh() { case "$1 $2" in
+  'pr list') echo '${pending}' ;;
+  'api repos/o/r/git/matching-refs/'*) echo '${tagged}' ;;
+  'api repos/o/r/compare/'*) echo ${compare} ;;
+  'api repos/o/r/contents/'*) echo ${content} ;;
+esac; }
+`;
+    writeFileSync(join(dir, 'out'), '');
+    const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, 'The release commit')], {
+      env: { ...process.env, REPO: 'o/r', TAG_INPUT: tag, GITHUB_REF: ref, GITHUB_SHA: 'head', GITHUB_OUTPUT: join(dir, 'out') },
+      encoding: 'utf8',
+    });
+    return { status: out.status, output: readFileSync(join(dir, 'out'), 'utf8') };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('release.yml releases the commit of the run, or the one a manual run names on main, and nothing else', () => {
+  assert.deepEqual(releaseCommit({ tag: '' }), { status: 0, output: 'revision=head\n' });
+  // No tag yet: the merge commit of the pending release pull request.
+  assert.deepEqual(releaseCommit({ tag: 'v0.8.0' }), { status: 0, output: 'revision=c0ffee\n' });
+  assert.deepEqual(releaseCommit({ tag: 'v0.8.0', tagged: 'fade' }), { status: 0, output: 'revision=fade\n' });
+  const refused = { status: 1, output: '' };
+  assert.deepEqual(releaseCommit({ tag: 'main' }), refused);
+  assert.deepEqual(releaseCommit({ tag: 'v0.8.0', ref: 'refs/heads/other' }), refused);
+  assert.deepEqual(releaseCommit({ tag: 'v0.8.0', pending: '' }), refused);
+  assert.deepEqual(releaseCommit({ tag: 'v0.8.0', compare: 'diverged' }), refused);
+  assert.deepEqual(releaseCommit({ tag: 'v0.9.0' }), refused);
+});
