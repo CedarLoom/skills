@@ -566,6 +566,18 @@ test('applyPlan supports Azure tag/iteration/comments, Jira Blocks/comments filt
   assert.deepEqual(jiraRes.done, ['j1', 'j2']);
   assert.equal(jiraWrites.length, 2);
 
+  // A Jira label write keeps the ticket's other labels, and is refused where the ticket came without them.
+  for (const [fields, expected] of [[{ labels: ['ops'] }, [['--labels', 'ops,deferred']]], [{}, []]]) {
+    const writes = [];
+    const res = runApply(makePlan([{ id: 'l1', issue: 4, kind: 'defer' }], { repo: 'PROJ', tracker: 'acli' }), (_, args) => {
+      if (args[2] === 'view') return JSON.stringify({ key: 'PROJ-4', fields: { summary: 'T', status: { name: 'To Do' }, updated: PLANNED, ...fields } });
+      writes.push(args.slice(5));
+      return '{}';
+    }, [], 'acli');
+    assert.deepEqual(writes, expected);
+    assert.equal(res.failed.length, 1);
+  }
+
   // Retry of a close with note when existing marked comment has empty createdAt must not produce NaN limit.
   {
     const issues = {

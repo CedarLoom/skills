@@ -4,12 +4,13 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs
 export class BadInput extends Error {}
 
 const VALID_SIZES = ['S', 'M', 'L'] as const;
-const RISK_LEVELS = ['routine', 'elevated', 'critical'] as const;
+// Lowest first.
+export const RISK_LEVELS = ['routine', 'elevated', 'critical'] as const;
 const MAX_WORDS = 200;
 const MAX_DONE_ITEMS = 6;
 const MAX_DONE_ITEMS_L = 8;
 
-type RiskLevel = (typeof RISK_LEVELS)[number];
+export type RiskLevel = (typeof RISK_LEVELS)[number];
 
 interface ReadyCheckResult {
   readonly ok: boolean;
@@ -301,9 +302,15 @@ export function readRegularFile(path: string): string {
   }
 }
 
-// `ready-check <file> [--json]`: prints the result and returns the exit code.
-export function readyCommand(file: string, json: boolean, print: (line: string) => void): number {
-  const result = readyCheck(readRegularFile(file));
+// `ready-check <file> [--json]`: prints the result and returns the exit code. `more` adds warnings by the body's risk class.
+export function readyCommand(
+  file: string,
+  json: boolean,
+  print: (line: string) => void,
+  more: (risk: RiskLevel | null) => readonly string[] = () => [],
+): number {
+  const text = readyCheck(readRegularFile(file));
+  const result = { ...text, warnings: [...text.warnings, ...more(text.risk?.level ?? null)] };
   if (json) {
     print(printable(result));
   } else {

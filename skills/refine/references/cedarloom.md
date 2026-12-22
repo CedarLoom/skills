@@ -26,6 +26,10 @@ After approved edits pass `cedarloom ready-check` (and the user approves marking
 
 It verifies the issue is open without the session label (`labels.session`, `cl:session`) or the needs-human label (`labels.needsHuman`, `cl:needs-human`) in a watched repository where the default trigger `ready` is on, adds the configured ready label (`labels.ready`), and wakes the watcher.
 
+## Risk Label
+
+`refine.mts risk-label` takes the label prefix from CedarLoom's config (`labels.risk`) and prints `cedarloom issue edit` commands. Its `--ticket` takes the JSON of `cedarloom issue view <ref> --json`; only a `KEY-n` ticket goes without `--repo-labels`, as Jira and Linear list none here: there the configured name is taken as present. Otherwise follow Risk label in `trackers.md`, before `cedarloom ready`.
+
 ## Risk Floors and Away Mode
 
 - **Sensitive paths:** Check `sensitivePaths` in `cedarloom.json` when setting `**Risk:**`. Any touched file at or under a `sensitivePaths` entry raises the risk floor to `critical`.
