@@ -58,4 +58,4 @@ A proposed source is read once, in the first run without its `last-seen.json` en
    - up to 3 items worth an issue, each with a draft title.
 6. **Last seen.** Only after the report is written: set the entry of each source that loaded to the newest version or date read, or, when nothing was new, set only its date to today. A failed source keeps its entry.
 
-The run is done when the report is written and given, and `last-seen.json` is updated. A run with nothing to rank still reports the watch list. On the user's word later, file each chosen draft as one issue in the project's repository, with the source URL, what changed, why it matters and the proposed step.
+The run is done when the report is written and given, and `last-seen.json` is updated. A run with nothing to rank still reports the watch list. On the user's word later, file each chosen draft as one issue in the project's repository, with the source URL, what changed, why it matters, the proposed step and a `**Risk:**` line; set its risk label by `<skill folder>/../refine/references/trackers.md` (Risk label), when that file exists.

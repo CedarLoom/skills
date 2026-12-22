@@ -5,12 +5,12 @@
     "url": "https://github.com/CedarLoom"
   },
   "metadata": {
-    "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain and restructure."
+    "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain, restructure and revive."
   },
   "plugins": [
     {
       "name": "cedarloom-skills",
-      "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain and restructure.",
+      "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain, restructure and revive.",
       "version": "0.9.0",
       "source": "."
     }
