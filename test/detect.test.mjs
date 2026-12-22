@@ -37,13 +37,13 @@ test('detectCedarLoom parses valid cedarloom capabilities --json output', () => 
   try {
     const { binDir, bin } = writeMockBinary(
       dir,
-      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","contract":{"major":6,"minor":0},"features":{"workflow":true,"measures":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow","away"]}\'; else exit 2; fi',
+      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","contract":{"major":7,"minor":0},"features":{"workflow":true,"measures":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow","away"]}\'; else exit 2; fi',
     );
     assert.equal(findCedarLoom(binDir), bin);
     const caps = detectCedarLoom({ pathEnv: binDir, env: { PATH: binDir } });
     assert.deepEqual(caps, {
       version: '0.42.0',
-      contract: { major: 6, minor: 0 },
+      contract: { major: 7, minor: 0 },
       features: ['workflow', 'measures'],
       providers: { issues: 'github' },
       skills: ['workflow', 'away'],
@@ -104,8 +104,8 @@ test('a refused capabilities output prints one stderr line with the reason and r
   for (const [body, stderr] of cases) assert.deepEqual(detectInChild(body), { status: 0, stdout: 'null\n', stderr }, body);
 });
 
-test('an output of contract major 6 is read', () => {
-  for (const major of [6]) {
+test('an output of contract major 7 is read', () => {
+  for (const major of [7]) {
     const body = `printf '{"active":true,"version":"0.50.0","features":{"rules":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow"],"githubHost":"github.com","contract":{"major":${major},"minor":0}}'`;
     assert.deepEqual(detectInChild(body), {
       status: 0,
@@ -116,18 +116,18 @@ test('an output of contract major 6 is read', () => {
 });
 
 test('an output of a lower contract major is refused with that reason', () => {
-  assert.deepEqual(detectInChild(`printf '{"version":"0.50.0","contract":{"major":5,"minor":0},"features":{}}'`), {
+  assert.deepEqual(detectInChild(`printf '{"version":"0.50.0","contract":{"major":6,"minor":0},"features":{}}'`), {
     status: 0,
     stdout: 'null\n',
-    stderr: refused('contract major 5 is not 6, the one these skills read'),
+    stderr: refused('contract major 6 is not 7, the one these skills read'),
   });
 });
 
 test('an output of another contract major is refused with that reason', () => {
-  assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":7,"minor":0},"features":{}}'`), {
+  assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":8,"minor":0},"features":{}}'`), {
     status: 0,
     stdout: 'null\n',
-    stderr: refused('contract major 7 is not 6, the one these skills read'),
+    stderr: refused('contract major 8 is not 7, the one these skills read'),
   });
 });
 

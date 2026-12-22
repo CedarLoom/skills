@@ -41,7 +41,7 @@ function isStringArray(value: unknown): value is string[] {
 
 // The major of the CLI's JSON contract (`contract` in `cedarloom capabilities --json`) these skills read. test/detect.test.mjs
 // fails when the pinned @cedarloom/cli prints another major, so a CLI release that moves the contract is checked here first.
-export const CONTRACT_MAJOR = 6;
+export const CONTRACT_MAJOR = 7;
 
 type Parsed = { readonly capabilities: CedarLoomCapabilities } | { readonly refused: string };
 
