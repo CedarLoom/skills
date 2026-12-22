@@ -1,6 +1,6 @@
 ---
 name: kaizen
-description: "Summarizes recent local session history, ranks mishap log causes and proposes improvements for the user to decide. Use when asked, about once a week, or before and after changing workflows, rules or tooling."
+description: "Summarizes recent local sessions, ranks mishap causes and proposes improvements to decide on."
 disable-model-invocation: true
 metadata:
   writes: "After the user decides: updates the Status line of each decided mishap cause file in the mishap folder. Proposals stay in the conversation; no change to rules, skills, settings, memory or code."

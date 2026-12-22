@@ -1,6 +1,7 @@
 ---
 name: shape
-description: "Plans and refines one or more goals using composable checklist templates, then renders settled decisions and open questions in one bulk text. Use when shaping goals, planning work, or settling open decisions."
+description: "Plans one or more goals: settled decisions and open questions in one message."
+disable-model-invocation: true
 argument-hint: "[goal or goals] [--templates <a,b>] [--format <file|inline>]"
 metadata:
   writes: "One JSON payload file, and any inline format given, in a temporary folder outside the repository; nothing in the repository."

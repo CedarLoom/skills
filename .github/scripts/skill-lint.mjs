@@ -146,6 +146,7 @@ export function lintSkill(dir) {
     if (typeof raw === 'string' && /^[[{|>]/.test(raw)) errors.push(`${skillFile}:${line}: front matter ${key}: nested, list and multi-line values are not supported`);
   }
 
+  const userOnly = fm.fields['disable-model-invocation'] === 'true';
   const rawDesc = fm.fields.description;
   if (typeof rawDesc !== 'string' || !/^".*"$/.test(rawDesc)) {
     errors.push(`${skillFile}: description must be in double quotes`);
@@ -153,7 +154,7 @@ export function lintSkill(dir) {
     const desc = scalar(rawDesc) ?? '';
     if (!desc.trim()) errors.push(`${skillFile}: description missing`);
     if (desc.length > 300 && desc.length <= 1024) warnings.push(`${skillFile}: description of ${desc.length} characters, over the 300-character budget`);
-    if (!USE_TRIGGER.test(desc)) errors.push(`${skillFile}: description needs a sentence starting with "Use when", "Use before" or "Use for"`);
+    if (!userOnly && !USE_TRIGGER.test(desc)) errors.push(`${skillFile}: description needs a sentence starting with "Use when", "Use before" or "Use for"`);
     if (PERSON.test(desc)) errors.push(`${skillFile}: description must be in the third person, without I, my, you or your`);
   }
 
@@ -206,7 +207,6 @@ export function lintSkill(dir) {
         errors.push(`${yamlPath}: needs interface.${key} as a double-quoted string`);
       }
     }
-    const userOnly = fm.fields['disable-model-invocation'] === 'true';
     if (yamlChild(yamlText, 'policy', 'allow_implicit_invocation') !== String(!userOnly)) {
       errors.push(`${yamlPath}: needs policy.allow_implicit_invocation: ${!userOnly}`);
     }

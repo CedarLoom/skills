@@ -18,7 +18,7 @@ One plugin, `cedarloom-skills`, carries every skill and the kaizen mishap hook. 
 
 ## Quick start
 
-Ask for a skill's work by its command: `/refine` in Claude Code and Antigravity, `$cedarloom-skills:refine` in Codex.
+Ask for a skill's work by its command: `/refine` in Claude Code and Antigravity, `$cedarloom-skills:refine` in Codex. Except in Antigravity, no skill starts by itself from plain words: each waits for its command or a CedarLoom flow step ([who starts a skill](docs/skills.md#who-starts-a-skill)).
 
 ## Docs
 
