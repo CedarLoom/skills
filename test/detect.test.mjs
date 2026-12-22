@@ -110,11 +110,24 @@ const CONTRACT_8 = {
 const printing = (output) => `printf '${JSON.stringify(output)}'`;
 const read = (capabilities) => `${JSON.stringify(capabilities)}\n`;
 
-test('the output of contract 8 is read whole, whatever its contract number', () => {
-  assert.deepEqual(detectInChild(printing(CONTRACT_8), ['kaizen']), {
+test('the output of contract 8 is read whole, and so is that of a later contract', () => {
+  for (const major of [8, 9]) {
+    const output = { ...CONTRACT_8, contract: { major, minor: 0 } };
+    assert.deepEqual(detectInChild(printing(output), ['kaizen']), {
+      status: 0,
+      stdout: read({ ...output, features: ['rules', 'guard', 'away', 'scores'] }),
+      stderr: '',
+    }, `major ${major}`);
+  }
+});
+
+test('a changed field turns off only what needs it: a switch that is no boolean is off, a blank version is none', () => {
+  const output = { ...CONTRACT_8, version: ' ', features: { rules: true, kaizen: 'on' } };
+  const { version, ...unversioned } = output;
+  assert.deepEqual(detectInChild(printing(output), ['kaizen']), {
     status: 0,
-    stdout: read({ ...CONTRACT_8, features: ['rules', 'guard', 'away', 'scores'] }),
-    stderr: '',
+    stdout: read({ ...unversioned, features: ['rules'] }),
+    stderr: 'cedarloom capabilities --json: features.kaizen is not true or false, so the CedarLoom kaizen feature is off\n',
   });
 });
 
@@ -138,6 +151,10 @@ test('a missing field turns off only what needs it: a switch the caller reads sa
 
 test('the pinned @cedarloom/cli declares the capabilities fields these skills read', () => {
   const file = new URL('../node_modules/@cedarloom/cli/contract/capabilities.schema.json', import.meta.url);
-  const fields = JSON.parse(readFileSync(file, 'utf8')).allOf.flatMap((part) => Object.keys(part.properties));
-  for (const field of ['version', 'features']) assert.ok(fields.includes(field), `read ${field} another way in lib/detect.mts (cli/contract/ in CedarLoom/cedarloom)`);
+  const fields = Object.assign({}, ...JSON.parse(readFileSync(file, 'utf8')).allOf.map((part) => part.properties));
+  assert.deepEqual(
+    { version: fields.version?.type, switches: fields.features?.additionalProperties?.type },
+    { version: 'string', switches: 'boolean' },
+    'read the changed field another way in lib/detect.mts (cli/contract/ in CedarLoom/cedarloom)',
+  );
 });
