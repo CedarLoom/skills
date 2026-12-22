@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { unusedExports } from '../.github/scripts/exports-check.mjs';
 import { importErrors, scanImports } from '../.github/scripts/imports-check.mjs';
 import { validateAgentPluginManifest, validateCodexMarketplace, validateRepoManifests } from '../.github/scripts/manifests.mjs';
 import { lintSkill, skillNameErrors } from '../.github/scripts/skill-lint.mjs';
@@ -226,7 +227,7 @@ test('lintSkill validates Agent Skills layout, front matter, references, openai.
     writeFileSync(join(skillDir, 'extra.txt'), 'nope');
     writeFileSync(join(skillDir, 'SKILL.md'), '---\nname: wrong\ndescription: "Helps you do things."\n---\n# Demo\n');
     const bad = lintSkill(skillDir);
-    assert.ok(bad.errors.some((e) => e.includes('name must be demo-skill')));
+    assert.ok(bad.errors.some((e) => e.includes('name "wrong" differs from the folder "demo-skill"')));
     assert.ok(bad.errors.some((e) => e.includes('Use when')));
     assert.ok(bad.errors.some((e) => e.includes('third person')));
     assert.ok(bad.errors.some((e) => e.includes('a skill folder holds only')));
@@ -262,4 +263,13 @@ test('tsconfigErrors enforces strict and required extra flags', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('unusedExports counts an import of a synced copy for its lib/ original and reports an export nobody imports', () => {
+  const files = new Map([
+    ['lib/a.mts', 'export const used = 1;\nexport function unused() {}\n'],
+    ['skills/x/scripts/lib/a.mts', 'export const used = 1;\nexport function unused() {}\n'],
+    ['skills/x/scripts/run.mts', "import {\n  used,\n} from './lib/a.mts';\n"],
+  ]);
+  assert.deepEqual(unusedExports(files), ['lib/a.mts: unused']);
 });

@@ -59,7 +59,7 @@ jobs:
       - name: Core checks and import boundary
         run: |
           node .github/scripts/check.mjs --only core
-          node .github/scripts/check.mjs --imports
+          node .github/scripts/check.mjs --only imports
       - name: Install Claude Code
         working-directory: .github/claude-code
         # No install scripts: put the runner platform binary directory on PATH directly.

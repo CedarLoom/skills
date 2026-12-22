@@ -20,7 +20,7 @@ updates:
         update-types: [minor, patch]
   - package-ecosystem: npm
     commit-message: { prefix: chore, include: scope }
-    directory: /
+    directories: [/, /.github/claude-code]
     schedule:
       interval: weekly
     cooldown:

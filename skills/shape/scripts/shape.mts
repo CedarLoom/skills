@@ -9,14 +9,14 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { help } from './lib/help.mts';
+import { help, isMain } from './lib/help.mts';
 
 export class BadInput extends Error {}
 
-export type Confidence = 'high' | 'medium' | 'low';
-export type SourceLayer = 'cli' | 'shipped';
+type Confidence = 'high' | 'medium' | 'low';
+type SourceLayer = 'cli' | 'shipped';
 
-export type Decision = {
+type Decision = {
   id: string;
   topic: string;
   title: string;
@@ -27,13 +27,13 @@ export type Decision = {
   confidence: Confidence;
 };
 
-export type QuestionOption = {
+type QuestionOption = {
   text: string;
   pros: string[];
   cons: string[];
 };
 
-export type Question = {
+type Question = {
   topic: string;
   question: string;
   context: string;
@@ -43,28 +43,28 @@ export type Question = {
   confidence: Confidence;
 };
 
-export type ShapeInput = {
+type ShapeInput = {
   summary: string;
   decisions: Decision[];
   questions: Question[];
 };
 
-export type ResolvedFile = {
+type ResolvedFile = {
   source: SourceLayer;
   path: string;
   content: string;
 };
 
-export type ResolvedTemplate = ResolvedFile & {
+type ResolvedTemplate = ResolvedFile & {
   name: string;
 };
 
-export type ResolvedShape = {
+type ResolvedShape = {
   format: ResolvedFile;
   templates: ResolvedTemplate[];
 };
 
-export type ResolveOptions = {
+type ResolveOptions = {
   cwd?: string;
   templates?: string[];
   format?: string;
@@ -73,9 +73,9 @@ export type ResolveOptions = {
 type Scope = { [name: string]: string | Scope[] };
 
 const ASSETS_DIR = fileURLToPath(new URL('../assets', import.meta.url));
-export const DEFAULT_FORMAT_PATH = join(ASSETS_DIR, 'format.md');
-export const DEFAULT_TEMPLATES_DIR = join(ASSETS_DIR, 'templates');
-export const CONFIDENCE_LEVELS = new Set<Confidence>(['high', 'medium', 'low']);
+const DEFAULT_FORMAT_PATH = join(ASSETS_DIR, 'format.md');
+const DEFAULT_TEMPLATES_DIR = join(ASSETS_DIR, 'templates');
+const CONFIDENCE_LEVELS = new Set<Confidence>(['high', 'medium', 'low']);
 
 const DEFAULT_TEMPLATES = ['general', 'architecture', 'tickets'];
 
@@ -443,7 +443,7 @@ function resolveOneTemplate(spec: string, cwd: string): ResolvedTemplate {
   return { name: canonicalTemplateName(spec), source: 'cli', path: abs, content: content ?? '' };
 }
 
-export function resolveFormatOnly(cliFormat: string | undefined, cwd: string = process.cwd()): ResolvedFile {
+function resolveFormatOnly(cliFormat: string | undefined, cwd: string = process.cwd()): ResolvedFile {
   if (cliFormat !== undefined) {
     const abs = resolve(cwd, cliFormat);
     const content = readTextFile(abs, `format ${cliFormat}`, false);
@@ -452,7 +452,7 @@ export function resolveFormatOnly(cliFormat: string | undefined, cwd: string = p
   return { source: 'shipped', path: DEFAULT_FORMAT_PATH, content: readFileSync(DEFAULT_FORMAT_PATH, 'utf8') };
 }
 
-export function resolveConfig(options: ResolveOptions = {}): ResolvedShape {
+function resolveConfig(options: ResolveOptions = {}): ResolvedShape {
   const cwd = options.cwd ?? process.cwd();
   const specs = options.templates ?? DEFAULT_TEMPLATES;
   if (specs.length === 0) throw new BadInput('--templates must list at least one template');
@@ -473,7 +473,7 @@ export function resolveConfig(options: ResolveOptions = {}): ResolvedShape {
   return { format, templates };
 }
 
-export function formatResolveText(resolved: ResolvedShape): string {
+function formatResolveText(resolved: ResolvedShape): string {
   const lines: string[] = [
     `Format: ${resolved.format.source} (${resolved.format.path})`,
     `Templates (${resolved.templates.length}): ${resolved.templates.map((t) => `${t.name} [${t.source}]`).join(', ')}`,
@@ -575,15 +575,7 @@ function main(args: string[]): void {
   throw new BadInput(`unknown subcommand "${sub}"; ${usage}`);
 }
 
-function isMain(): boolean {
-  try {
-    return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     main(process.argv.slice(2));
   } catch (e) {

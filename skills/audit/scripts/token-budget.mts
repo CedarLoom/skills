@@ -4,9 +4,8 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isIgnored, repoFiles } from './lib/git.mts';
-import { help } from './lib/help.mts';
+import { help, isMain } from './lib/help.mts';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
   measure [files...] [--json]        lines, bytes, estimated, always-loaded and listed tokens and sha256 per file
@@ -511,7 +510,7 @@ function anchorsOf(text: string) {
 const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 
 // The path in a backticked token, without trailing punctuation, a `#fragment` or a `:line` or `:start-end` suffix.
-export function pathOf(token: string) {
+function pathOf(token: string) {
   let end = token.length;
   while (end > 0 && '.,;:'.includes(token[end - 1]!)) end--;
   const t = token.slice(0, end);
@@ -798,15 +797,6 @@ export function run(argv: string[], print: (line: string) => void = console.log)
   }
   print(USAGE);
   return 2;
-}
-
-function isMain(url: string): boolean {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url));
-  } catch {
-    return false;
-  }
 }
 
 if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2), USAGE)) {

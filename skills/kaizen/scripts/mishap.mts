@@ -15,7 +15,6 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -26,11 +25,10 @@ import {
 import type { Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { detectCedarLoom, hasFeature } from './lib/detect.mts';
 import { GIT, gitOptions, NO_FSMONITOR } from './lib/git.mts';
-import { help } from './lib/help.mts';
+import { help, isMain } from './lib/help.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'] as const;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -64,8 +62,8 @@ const LIST_ALLOWED = new Set([
 const HISTORY_ALLOWED = new Set([
   'schema_version', 'window', 'since', 'until', 'sessions', 'files', 'skipped_lines',
   'tokens', 'input', 'output', 'cache_creation', 'cache_read', 'total',
-  'tool_calls', 'tool_errors', 'error_rate', 'by_agent', 'claude', 'codex', 'antigravity',
-  'top_tools', 'name', 'count', 'errors',
+  'tool_calls', 'by_agent', 'claude', 'codex', 'antigravity',
+  'top_tools', 'name', 'count',
 ]);
 
 const HELP = `
@@ -109,7 +107,7 @@ node mishap.mts mode [--json]
 The mishap folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json,
 else \${XDG_STATE_HOME:-~/.local/state}/cedarloom/mishaps.`;
 
-export class Refused extends Error {}
+class Refused extends Error {}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -124,12 +122,12 @@ function xdg(name: string, fallback: string, env: NodeJS.ProcessEnv = process.en
   return value && isAbsolute(value) ? value : join(homeDir(env), fallback);
 }
 
-export function stateFolder(env: NodeJS.ProcessEnv = process.env): string {
+function stateFolder(env: NodeJS.ProcessEnv = process.env): string {
   return join(xdg('XDG_STATE_HOME', join('.local', 'state'), env), 'cedarloom');
 }
 
 // monitor.folder of the user config when set, else the default under XDG state.
-export function folder(env: NodeJS.ProcessEnv = process.env): string {
+function folder(env: NodeJS.ProcessEnv = process.env): string {
   const config = join(xdg('XDG_CONFIG_HOME', '.config', env), 'cedarloom', 'cedarloom.json');
   let text: string | undefined;
   try {
@@ -159,7 +157,7 @@ export function folder(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 // Parse `owner/repo` from a remote git URL (HTTPS, SSH URL, or SCP-like git@host:owner/repo).
-export function parseOriginRepo(url: string): string | undefined {
+function parseOriginRepo(url: string): string | undefined {
   const trimmed = url.trim();
   if (!trimmed) return undefined;
   let pathPart: string | undefined;
@@ -182,7 +180,7 @@ export function parseOriginRepo(url: string): string | undefined {
   return REPO_NAME.test(candidate) ? candidate : undefined;
 }
 
-export function originRepo(project: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+function originRepo(project: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
   if (!GIT) return undefined;
   try {
     const url = execFileSync(GIT, [...NO_FSMONITOR, '-C', project, 'remote', 'get-url', 'origin'], {
@@ -606,7 +604,7 @@ async function* readRegularLines(file: string): AsyncGenerator<string> {
   }
 }
 
-export interface HistorySummary {
+interface HistorySummary {
   readonly schema_version: number;
   readonly window: { readonly since: string; readonly until: string };
   readonly sessions: number;
@@ -620,13 +618,11 @@ export interface HistorySummary {
     readonly total: number;
   };
   readonly tool_calls: number;
-  readonly tool_errors: number;
-  readonly error_rate: number;
-  readonly by_agent: Record<string, { readonly sessions: number; readonly tokens: number; readonly tool_calls: number; readonly tool_errors: number }>;
-  readonly top_tools: readonly { readonly name: string; readonly count: number; readonly errors: number }[];
+  readonly by_agent: Record<string, { readonly sessions: number; readonly tokens: number; readonly tool_calls: number }>;
+  readonly top_tools: readonly { readonly name: string; readonly count: number }[];
 }
 
-export interface HistoryOptions {
+interface HistoryOptions {
   readonly since?: string | undefined;
   readonly until?: string | undefined;
   readonly agent?: Agent | undefined;
@@ -634,7 +630,7 @@ export interface HistoryOptions {
   readonly nowMs?: number | undefined;
 }
 
-export async function scanLocalHistory(options: HistoryOptions = {}): Promise<HistorySummary> {
+async function scanLocalHistory(options: HistoryOptions = {}): Promise<HistorySummary> {
   const env = options.env ?? process.env;
   const nowMs = options.nowMs ?? Date.now();
   const fromMs = parseBound(options.since ?? '7d', nowMs, true);
@@ -660,16 +656,16 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
   let filesRead = 0;
   let skippedLines = 0;
   const tokenTotals = { input: 0, output: 0, cache_creation: 0, cache_read: 0 };
-  const agentStats = new Map<Agent, { sessions: Set<string>; tokens: number; tool_calls: number; tool_errors: number }>();
-  const toolStats = new Map<string, { count: number; errors: number }>();
+  const agentStats = new Map<Agent, { sessions: Set<string>; tokens: number; tool_calls: number }>();
+  const toolCounts = new Map<string, number>();
   const seenMessages = new Set<string>();
   const claudeMessageUsage = new Map<string, { input: number; output: number; cacheCreation: number; cacheRead: number }>();
-  const seenCalls = new Map<string, string>();
+  const seenCalls = new Set<string>();
 
   const ensureAgent = (agent: Agent) => {
     let row = agentStats.get(agent);
     if (!row) {
-      row = { sessions: new Set<string>(), tokens: 0, tool_calls: 0, tool_errors: 0 };
+      row = { sessions: new Set<string>(), tokens: 0, tool_calls: 0 };
       agentStats.set(agent, row);
     }
     return row;
@@ -690,17 +686,7 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
     const a = ensureAgent(agent);
     a.sessions.add(session);
     a.tool_calls += 1;
-    const t = toolStats.get(toolName) ?? { count: 0, errors: 0 };
-    t.count += 1;
-    toolStats.set(toolName, t);
-  };
-
-  const recordToolError = (agent: Agent, toolName: string): void => {
-    const a = ensureAgent(agent);
-    a.tool_errors += 1;
-    const t = toolStats.get(toolName) ?? { count: 0, errors: 0 };
-    t.errors += 1;
-    toolStats.set(toolName, t);
+    toolCounts.set(toolName, (toolCounts.get(toolName) ?? 0) + 1);
   };
 
   async function* jsonRecords(file: string): AsyncGenerator<Record<string, unknown>> {
@@ -785,18 +771,7 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
               if (callId && seenCalls.has(callId)) continue;
               const tool = safeName(block['name']);
               recordToolCall('claude', session, tool);
-              if (callId) seenCalls.set(callId, tool);
-            }
-          } else if (type === 'user') {
-            for (const block of blocks) {
-              if (block['type'] === 'tool_result' && block['is_error'] === true && typeof block['tool_use_id'] === 'string') {
-                const key = `claude:${block['tool_use_id']}`;
-                const tool = seenCalls.get(key);
-                if (tool) {
-                  recordToolError('claude', tool);
-                  seenCalls.set(key, '');
-                }
-              }
+              if (callId) seenCalls.add(callId);
             }
           }
         }
@@ -841,18 +816,7 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
           if (callId && seenCalls.has(callId)) continue;
           const tool = safeName(payload['name']);
           recordToolCall('codex', session, tool);
-          if (callId) seenCalls.set(callId, tool);
-        } else if (type === 'response_item' && (payload['type'] === 'function_call_output' || payload['type'] === 'custom_tool_call_output')) {
-          const rawOut = payload['output'];
-          const firstText = Array.isArray(rawOut) && isRecord(rawOut[0]) ? rawOut[0]['text'] : rawOut;
-          if (typeof firstText === 'string' && firstText.startsWith('Script failed') && typeof payload['call_id'] === 'string') {
-            const key = `codex:${payload['call_id']}`;
-            const tool = seenCalls.get(key);
-            if (tool) {
-              recordToolError('codex', tool);
-              seenCalls.set(key, '');
-            }
-          }
+          if (callId) seenCalls.add(callId);
         }
       }
     }
@@ -876,7 +840,6 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
       if (!file) continue;
       filesRead += 1;
       const session = `antigravity:${safeName(conv.name)}`;
-      let openTools: string[] = [];
       for await (const rec of jsonRecords(file)) {
         const type = rec['type'];
         const active = inWindow(rec['created_at']);
@@ -892,18 +855,8 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
             );
           }
         }
-        if (type === 'PLANNER_RESPONSE') {
-          const calls = Array.isArray(rec['tool_calls']) ? rec['tool_calls'] : [];
-          openTools = calls.map((c) => {
-            const tool = safeName(isRecord(c) ? c['name'] : undefined);
-            if (active) recordToolCall('antigravity', session, tool);
-            return active ? tool : '';
-          });
-        } else if (type === 'GENERIC') {
-          const tool = openTools.shift();
-          if (tool && rec['status'] === 'ERROR') {
-            recordToolError('antigravity', tool);
-          }
+        if (active && type === 'PLANNER_RESPONSE' && Array.isArray(rec['tool_calls'])) {
+          for (const call of rec['tool_calls']) recordToolCall('antigravity', session, safeName(isRecord(call) ? call['name'] : undefined));
         }
       }
     }
@@ -911,29 +864,25 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
 
   let totalSessions = 0;
   let totalCalls = 0;
-  let totalErrors = 0;
-  const byAgent: Record<string, { sessions: number; tokens: number; tool_calls: number; tool_errors: number }> = {};
+  const byAgent: Record<string, { sessions: number; tokens: number; tool_calls: number }> = {};
   for (const agent of AGENTS) {
     const stat = agentStats.get(agent);
     if (!stat) continue;
     totalSessions += stat.sessions.size;
     totalCalls += stat.tool_calls;
-    totalErrors += stat.tool_errors;
     byAgent[agent] = {
       sessions: stat.sessions.size,
       tokens: stat.tokens,
       tool_calls: stat.tool_calls,
-      tool_errors: stat.tool_errors,
     };
   }
 
-  const topTools = [...toolStats.entries()]
-    .map(([name, stat]) => ({ name, count: stat.count, errors: stat.errors }))
-    .sort((a, b) => b.count - a.count || b.errors - a.errors || a.name.localeCompare(b.name))
+  const topTools = [...toolCounts]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
     .slice(0, 10);
 
   const totalTokens = tokenTotals.input + tokenTotals.output + tokenTotals.cache_creation + tokenTotals.cache_read;
-  const errorRate = totalCalls > 0 ? Math.round((totalErrors / totalCalls) * 1000) / 1000 : 0;
 
   const summary: HistorySummary = {
     schema_version: SCHEMA_VERSION,
@@ -946,8 +895,6 @@ export async function scanLocalHistory(options: HistoryOptions = {}): Promise<Hi
     skipped_lines: skippedLines,
     tokens: { ...tokenTotals, total: totalTokens },
     tool_calls: totalCalls,
-    tool_errors: totalErrors,
-    error_rate: errorRate,
     by_agent: byAgent,
     top_tools: topTools,
   };
@@ -980,56 +927,26 @@ async function historyCommand(args: string[]): Promise<void> {
   console.log(`window: ${summary.window.since} .. ${summary.window.until}`);
   console.log(`sessions: ${summary.sessions} (files: ${summary.files}, skipped lines: ${summary.skipped_lines})`);
   console.log(`tokens: ${summary.tokens.total} (input ${summary.tokens.input}, output ${summary.tokens.output}, cache create ${summary.tokens.cache_creation}, cache read ${summary.tokens.cache_read})`);
-  console.log(`tools: ${summary.tool_calls} calls, ${summary.tool_errors} errors (rate ${summary.error_rate})`);
+  console.log(`tools: ${summary.tool_calls} calls`);
   for (const [agent, stats] of Object.entries(summary.by_agent)) {
-    console.log(`  ${agent}: ${stats.sessions} sessions, ${stats.tokens} tokens, ${stats.tool_calls} calls, ${stats.tool_errors} errors`);
+    console.log(`  ${agent}: ${stats.sessions} sessions, ${stats.tokens} tokens, ${stats.tool_calls} calls`);
   }
   if (summary.top_tools.length > 0) {
     console.log('top tools:');
     for (const tool of summary.top_tools) {
-      console.log(`  ${tool.name}: ${tool.count} calls (${tool.errors} errors)`);
+      console.log(`  ${tool.name}: ${tool.count} calls`);
     }
   }
 }
 
-export interface KaizenMode {
+interface KaizenMode {
   readonly mode: 'cedarloom' | 'standalone';
-  readonly measures: 'cedarloom' | 'local';
   readonly improve: boolean;
-  readonly version: string | null;
-  readonly features: readonly string[];
-  readonly commands: {
-    readonly measures?: string;
-    readonly bench?: string;
-    readonly improve?: string;
-  };
 }
 
-export function detectMode(env: NodeJS.ProcessEnv = process.env): KaizenMode {
+function detectMode(env: NodeJS.ProcessEnv = process.env): KaizenMode {
   const caps = detectCedarLoom({ env });
-  if (!caps) {
-    return {
-      mode: 'standalone',
-      measures: 'local',
-      improve: false,
-      version: null,
-      features: [],
-      commands: {},
-    };
-  }
-  const improve = hasFeature(caps, 'kaizen');
-  return {
-    mode: 'cedarloom',
-    measures: 'cedarloom',
-    improve,
-    version: caps.version,
-    features: [...caps.features],
-    commands: {
-      measures: 'cedarloom measures',
-      bench: 'cedarloom bench report',
-      ...(improve ? { improve: 'cedarloom kaizen improve' } : {}),
-    },
-  };
+  return { mode: caps ? 'cedarloom' : 'standalone', improve: hasFeature(caps, 'kaizen') };
 }
 
 function modeCommand(args: string[]): void {
@@ -1039,23 +956,10 @@ function modeCommand(args: string[]): void {
     console.log(JSON.stringify(result, null, 2));
     return;
   }
-  if (result.mode === 'cedarloom') {
-    console.log(`mode: cedarloom (v${result.version}; measures: cedarloom; improve: ${result.improve ? 'on' : 'off'})`);
-  } else {
-    console.log('mode: standalone (measures: local; mishaps: local)');
-  }
+  console.log(`mode: ${result.mode} (improve: ${result.improve ? 'on' : 'off'})`);
 }
 
-const isMain = (): boolean => {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-};
-
-if (isMain()) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (help(import.meta.url, argv, HELP)) {
     process.exit(0);

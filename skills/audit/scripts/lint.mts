@@ -8,9 +8,8 @@
 // or a failure such as git's)
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { repoFiles } from './lib/git.mts';
-import { help } from './lib/help.mts';
+import { help, isMain } from './lib/help.mts';
 import { AGENT, COMMAND, deadRefs, importsOf, inRepo, linesOf, links, loadConfig, PLUGIN_ROOT, prose, RULE, scope, SKILL, type Config } from './token-budget.mts';
 
 const USAGE = `node lint.mts [<repository folder>] [--json]
@@ -24,7 +23,7 @@ const warning = (rule: string, file: string, line: number | null, message: strin
 // The keys Claude Code reads in a skill's front matter (https://code.claude.com/docs/en/skills#frontmatter-reference), which a
 // command file shares; Codex reads `name`, `description` and `metadata` and ignores the rest. Own fields go under `metadata`.
 const SKILL_KEYS = ['name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation', 'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent', 'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility'];
-export const MODELS = ['fable', 'opus', 'sonnet', 'haiku', 'inherit'];
+const MODELS = ['fable', 'opus', 'sonnet', 'haiku', 'inherit'];
 // An alias with the 1M context suffix, or a model id, also with a provider's prefix or version (Bedrock, Vertex AI).
 const MODEL_ID = /^(?:(?:fable|opus|sonnet|haiku)(?:\[1m\])?|(?:[\w-]+\.)*claude-[\w.:@-]+(?:\[1m\])?)$/;
 // Plugin agents ignore these keys (https://code.claude.com/docs/en/plugins-reference); a project's agents read them.
@@ -90,12 +89,6 @@ function mapList(block: string[]) {
   return items;
 }
 
-// The front matter fields, or null when there is none or it cannot be read.
-export const frontMatter = (text: string) => {
-  const fm = readFrontMatter(text);
-  return 'error' in fm ? null : fm.fields;
-};
-
 // A front matter value as YAML reads it: a plain scalar, or a complete double- or single-quoted one, each with an optional
 // comment after it; else undefined.
 export function scalar(raw: string) {
@@ -109,7 +102,7 @@ export function scalar(raw: string) {
 }
 
 // A boolean flag, undefined when absent. Only a bare true or false: YAML reads other spellings in ways a text comparison misses.
-export function flag(fields: Fields, key: string) {
+function flag(fields: Fields, key: string) {
   const value = fields[key];
   if (value === undefined) return undefined;
   if (value !== 'true' && value !== 'false') throw new Error(`${key} must be a bare true or false, not ${String(value)}`);
@@ -205,7 +198,7 @@ export function skillFindings(file: string, text: string, folder: string): Findi
 
 // An agent; a plugin's agent ignores some keys and has no folder of its own, so it links a plugin file through
 // ${CLAUDE_PLUGIN_ROOT}, which Claude Code replaces with the plugin folder (https://code.claude.com/docs/en/plugins-reference#environment-variables).
-export function agentFindings(file: string, text: string, plugin: boolean): Finding[] {
+function agentFindings(file: string, text: string, plugin: boolean): Finding[] {
   const fm = readFrontMatter(text);
   if ('error' in fm) return [error('front-matter', file, null, fm.error)];
   const out = [...frontMatterFindings(file, fm, [...AGENT_KEYS, ...PLUGIN_IGNORED], 'agent-key', 'agent'), ...tooLong(file, fm, 'agent-value')];
@@ -238,7 +231,7 @@ const REF_MESSAGES: Record<string, (target: string) => string> = {
 };
 
 // Dead links, anchors and CLAUDE.md imports (errors) and backticked paths (warnings) of the files, relative to root.
-export const refFindings = (root: string, cfg: Config, paths: string[]): Finding[] =>
+const refFindings = (root: string, cfg: Config, paths: string[]): Finding[] =>
   deadRefs(root, cfg, paths).map((r) => ({ level: r.level === 'error' ? 'error' : 'warning', rule: r.kind, file: r.file, line: r.line, message: REF_MESSAGES[r.kind]!(r.target) }));
 
 // Hook events (https://code.claude.com/docs/en/hooks).
@@ -497,15 +490,6 @@ export function run(argv: string[], print: (line: string) => void = console.log,
     print(`${files} files, ${errors} errors, ${warnings} warnings`);
   }
   return errors ? 1 : 0;
-}
-
-function isMain(url: string): boolean {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url));
-  } catch {
-    return false;
-  }
 }
 
 if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2), USAGE)) {

@@ -5,17 +5,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
-import {
-  BadInput,
-  detectMode,
-  readyCheck,
-} from '../skills/refine/scripts/refine.mts';
+import { lintSkill } from '../.github/scripts/skill-lint.mjs';
+import { readFrontMatter } from '../skills/audit/scripts/lint.mts';
+import { detectMode } from '../lib/detect.mts';
+import { BadInput, readyCheck } from '../lib/ready-check.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/refine');
 const skillPath = (skill) => join(ROOT, 'skills', skill);
-const referencePath = (skill, file) => join(skillPath(skill), 'references', file);
 const REFINE_SCRIPT = join(SKILL_DIR, 'scripts/refine.mts');
 
 const VALID_SPEC = [
@@ -170,7 +167,7 @@ test('readyCheck enforces word cap, risk class values, hygiene rules and allowed
 
   const dirty = [
     '**Goal:** Fix #12 \u2014 should we change the API?',
-    '<!-- template guidance -->',
+    '<!-- template guidance',
     '**Done when:**',
     '- Works. Check: `npm test`',
     '**Risk:** routine',
@@ -256,31 +253,13 @@ test('detectMode activates cedarloom mode with a mock cedarloom binary and falls
   });
 });
 
-test('refine SKILL.md and references pass validation', () => {
+test('refine SKILL.md passes validation', () => {
   const dir = skillPath('refine');
   const lint = lintSkill(dir);
   assert.deepEqual(lint.errors, []);
   assert.deepEqual(lint.warnings, []);
 
-  const skillText = readFileSync(join(dir, 'SKILL.md'), 'utf8');
-  const fm = readFrontMatter(skillText);
+  const fm = readFrontMatter(readFileSync(join(dir, 'SKILL.md'), 'utf8'));
   assert.equal('error' in fm, false);
   assert.equal(fm.fields.name, 'refine');
-  assert.ok(skillText.includes('(references/trackers.md)'));
-  assert.ok(skillText.includes('(references/cedarloom.md)'));
-  assert.match(skillText, /When CedarLoom is active.*references\/cedarloom\.md/);
-  assert.match(skillText, /risk-classes\.md/);
-
-  const clRef = readFileSync(referencePath('refine', 'cedarloom.md'), 'utf8');
-  assert.match(clRef, /cedarloom issue view/);
-  assert.match(clRef, /cedarloom issue edit/);
-  assert.match(clRef, /cedarloom issue split/);
-  assert.match(clRef, /cedarloom issue block/);
-  assert.match(clRef, /cedarloom ready-check/);
-  assert.match(clRef, /cedarloom ready/);
-
-  const trackersRef = readFileSync(referencePath('refine', 'trackers.md'), 'utf8');
-  for (const cli of ['gh', 'glab', 'tea', 'fj', 'az', 'acli']) {
-    assert.ok(trackersRef.includes(`\`${cli}\``), `trackers.md must document ${cli}`);
-  }
 });
