@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.9.0](https://github.com/CedarLoom/skills/compare/v0.8.0...v0.9.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* take the Jira key's number, keep each rule once and drop unread outputs ([#92](https://github.com/CedarLoom/skills/issues/92))
+* **shape:** the skill reads no config file ([#81](https://github.com/CedarLoom/skills/issues/81))
+
+### Features
+
+* **maintain:** a forge category audits a repository's or owner's forge setup and writes approved changes as code ([#84](https://github.com/CedarLoom/skills/issues/84)) ([aecbaf4](https://github.com/CedarLoom/skills/commit/aecbaf4d2d1d7fd3ec6ffa43668e59d9f46bb97b))
+
+
+### Bug fixes
+
+* read JSON contract 7 ([#91](https://github.com/CedarLoom/skills/issues/91)) ([8d26183](https://github.com/CedarLoom/skills/commit/8d26183be50f494b78be7e58326418f78528d0f7))
+* take the Jira key's number, keep each rule once and drop unread outputs ([#92](https://github.com/CedarLoom/skills/issues/92)) ([4bb1007](https://github.com/CedarLoom/skills/commit/4bb1007b839560466e77967469d94961c1d1c530))
+
+
+### Refactoring
+
+* **shape:** the skill reads no config file ([#81](https://github.com/CedarLoom/skills/issues/81)) ([9eb8fc8](https://github.com/CedarLoom/skills/commit/9eb8fc85b25cace6c828e40a9f1a80dc5cea86bb))
+
 ## [0.8.0](https://github.com/CedarLoom/skills/compare/v0.7.0...v0.8.0) (2026-12-21)
 
 
