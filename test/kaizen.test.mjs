@@ -331,29 +331,45 @@ test('mishap.mts lock waits for an active lock and takes over a stale lock', asy
   }
 });
 
-test('mishap.mts pauses before it tries a lock again that Windows is just removing', () => {
+test('mishap.mts pauses while Windows removes a lock, and gives up on one that stays', () => {
   const root = mkdtempSync(join(tmpdir(), 'kaizen-leaving-'));
   try {
-    // The lock answers EPERM until the script pauses, so a script that never pauses never gets it.
+    // The lock answers EPERM for the given number of pauses. Only pauses and reads of the clock move the time on.
     const preload = join(root, 'leaving-lock.mjs');
     writeFileSync(preload, `import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 const { openSync } = fs;
-let leaving = true;
-Atomics.wait = () => { leaving = false; return 'timed-out'; };
+const start = Date.now();
+let now = start;
+let pauses = Number(process.env.PAUSES);
+Date.now = () => ++now;
+Atomics.wait = (_array, _index, _value, ms) => { pauses--; now += ms; return 'timed-out'; };
 fs.openSync = (path, ...rest) => {
-  if (leaving && String(path).endsWith('.lock')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+  if (pauses > 0 && String(path).endsWith('.lock')) throw Object.assign(new Error('EPERM: held'), { code: 'EPERM' });
   return openSync(path, ...rest);
 };
 syncBuiltinESMExports();
+process.on('exit', () => process.stdout.write('\\nwaited ' + (now - start)));
 `);
-    const r = spawnSync(
-      process.execPath,
-      ['--import', pathToFileURL(preload).href, MISHAP, 'add', '--slug', 'flaky-test', '--kind', 'failure', '--cost', '1 retry', '--who', 'builder', '--text', 'Text.'],
-      { cwd: root, env: standaloneEnv(root), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true },
-    );
-    assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(readdirSync(join(root, 'state', 'cedarloom', 'mishaps')), ['flaky-test.md']);
+    const add = (pauses) => {
+      const r = spawnSync(
+        process.execPath,
+        ['--import', pathToFileURL(preload).href, MISHAP, 'add', '--slug', 'flaky-test', '--kind', 'failure', '--cost', '1 retry', '--who', 'builder', '--text', 'Text.'],
+        { cwd: root, env: standaloneEnv(root, { PAUSES: pauses }), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true },
+      );
+      return { ...r, waited: Number(r.stdout.match(/waited (\d+)$/)?.[1]) };
+    };
+    const mishaps = join(root, 'state', 'cedarloom', 'mishaps');
+
+    const lasting = add('Infinity');
+    assert.notEqual(lasting.status, 0);
+    assert.match(lasting.stderr, /EPERM: held|another mishap\.mts run holds this cause/);
+    assert.ok(lasting.waited > 5_000 && lasting.waited < 6_000, `waited ${lasting.waited} ms`);
+    assert.deepEqual(readdirSync(mishaps), []);
+
+    const short = add('2');
+    assert.equal(short.status, 0, short.stderr);
+    assert.deepEqual(readdirSync(mishaps), ['flaky-test.md']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
