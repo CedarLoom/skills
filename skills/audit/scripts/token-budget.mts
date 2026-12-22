@@ -147,12 +147,13 @@ function saveConfig(root: string, raw: RawConfig) {
   if (realDir !== join(realpathSync(root), dirname(CONFIG))) throw new Error(`${dirname(CONFIG)}: a symlink or in a symlinked folder: not written`);
   let fd: number;
   try {
-    fd = openNoFollow(join(realDir, basename(CONFIG)), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC, 0o644);
+    fd = openNoFollow(join(realDir, basename(CONFIG)), constants.O_WRONLY | constants.O_CREAT, 0o644);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ELOOP') throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not written`);
     throw e;
   }
-  try { writeFileSync(fd, `${JSON.stringify(raw, null, 2)}\n`); } finally { closeSync(fd); }
+  // Cut once the open file is known to be no link.
+  try { ftruncateSync(fd); writeFileSync(fd, `${JSON.stringify(raw, null, 2)}\n`); } finally { closeSync(fd); }
 }
 
 // Whether `path` resolves, links followed, to a regular file of the repository: a tracked link can point anywhere, a FIFO would hang the read.
