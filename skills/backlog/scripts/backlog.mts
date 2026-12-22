@@ -180,9 +180,10 @@ const INVENTORY_FIELDS = `number title body state stateReason url createdAt upda
   labels(first: 100) { nodes { name } } milestone { title number } assignees(first: 20) { nodes { login } }
   comments(first: 100) { totalCount nodes { author { login } body createdAt url } }
   closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number url state mergedAt } }`;
+// One line: a gh that is a batch file takes no line break in an argument.
 const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [IssueState!]) {
   repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
-    pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`;
+    pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`.replace(/\s+/g, ' ');
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const same = (x: string, y: string): boolean => x.toLowerCase() === y.toLowerCase();

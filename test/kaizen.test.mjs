@@ -28,6 +28,7 @@ function standaloneEnv(root, extra = {}) {
   return {
     HOME: join(root, 'home'),
     PATH: emptyBin,
+    ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT } : {}),
     XDG_STATE_HOME: join(root, 'state'),
     XDG_CONFIG_HOME: join(root, 'config'),
     CLAUDE_CONFIG_DIR: join(root, 'claude'),

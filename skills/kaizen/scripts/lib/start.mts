@@ -12,6 +12,8 @@ interface Start {
 // Loaded at the first start, so that a copy without the package still does everything else. The release puts the package beside
 // this file (.github/scripts/release-tree.mjs); a source checkout and the npm package have it in node_modules.
 export function crossSpawn(): Start {
+  // npm's batch file starts `node` by its name, which cmd.exe would look for in the current folder, a project's, before PATH.
+  process.env['NoDefaultCurrentDirectoryInExePath'] = '1';
   try {
     return createRequire(import.meta.url)('cross-spawn') as Start;
   } catch (e) {

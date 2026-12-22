@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -18,7 +18,7 @@ const ARGUMENTS = [
 ];
 
 function folder(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'skills start & test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'skills start test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   return dir;
 }
@@ -28,7 +28,7 @@ test('every argument reaches a CLI that npm installed as it was given', async (t
   fakeCli(dir, 'echo-args', 'process.stdout.write(JSON.stringify(process.argv.slice(2)));');
   const cli = executable('echo-args', dir);
   const sync = crossSpawn().spawnSync(cli, ARGUMENTS, OPTIONS);
-  assert.deepEqual([sync.status, sync.stderr], [0, ''], sync.error?.message);
+  assert.deepEqual([sync.error, sync.status, sync.stderr], [undefined, 0, '']);
   assert.deepEqual(JSON.parse(sync.stdout), ARGUMENTS);
   const child = crossSpawn().spawn(cli, ARGUMENTS, { windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' });
   const [out, [code]] = await Promise.all([text(child.stdout), once(child, 'close')]);
@@ -43,6 +43,21 @@ test('an argument with a line break arrives whole or is refused, never cut', (t)
   // cmd.exe ends a command at a line break.
   if (process.platform === 'win32') assert.throws(start, { code: 'ERR_INVALID_ARG_VALUE' });
   else assert.deepEqual(JSON.parse(start().stdout), ['one\ntwo']);
+});
+
+test('a batch file finds the programs it names in PATH, never in the current folder', { skip: process.platform !== 'win32' && 'only cmd.exe looks in the current folder first' }, (t) => {
+  const dir = folder(t);
+  for (const [name, text] of [['project', 'planted'], ['bin', 'installed']]) {
+    mkdirSync(join(dir, name));
+    writeFileSync(join(dir, name, 'probe.cmd'), `@echo ${text}\r\n`);
+  }
+  writeFileSync(join(dir, 'bin/outer.cmd'), '@"probe"\r\n');
+  const { NoDefaultCurrentDirectoryInExePath, ...env } = { ...process.env, PATH: join(dir, 'bin') };
+  const without = spawnSync(process.env.comspec, ['/d', '/c', 'outer'], { ...OPTIONS, cwd: join(dir, 'project'), env });
+  assert.equal(without.stdout.trim(), 'planted', 'the danger this test is about');
+  const start = crossSpawn();
+  const r = start.spawnSync(join(dir, 'bin/outer.cmd'), [], { ...OPTIONS, cwd: join(dir, 'project'), env: { ...process.env, PATH: join(dir, 'bin') } });
+  assert.equal(r.stdout.trim(), 'installed', r.stderr);
 });
 
 test('a copy of a skill without the package says so once and goes on without other CLIs', (t) => {
