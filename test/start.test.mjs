@@ -53,11 +53,10 @@ test('a batch file finds the programs it names in PATH, never in the current fol
     writeFileSync(join(dir, name, 'probe.cmd'), `@echo ${text}\r\n`);
   }
   writeFileSync(join(dir, 'bin/outer.cmd'), '@"probe"\r\n');
-  const { NoDefaultCurrentDirectoryInExePath, ...env } = { ...process.env, PATH: join(dir, 'bin') };
+  const env = { ...process.env, PATH: join(dir, 'bin') };
   const without = spawnSync(process.env.comspec, ['/d', '/c', 'outer'], { ...OPTIONS, cwd: join(dir, 'project'), env });
   assert.equal(without.stdout.trim(), 'planted', 'the danger this test is about');
-  const start = crossSpawn();
-  const r = start.spawnSync(join(dir, 'bin/outer.cmd'), [], { ...OPTIONS, cwd: join(dir, 'project'), env: { ...process.env, PATH: join(dir, 'bin') } });
+  const r = crossSpawn().spawnSync(join(dir, 'bin/outer.cmd'), [], { ...OPTIONS, cwd: join(dir, 'project'), env });
   assert.equal(r.stdout.trim(), 'installed', r.stderr);
 });
 

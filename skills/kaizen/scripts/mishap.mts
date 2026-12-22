@@ -229,8 +229,7 @@ function locked<T>(file: string, fn: () => T): T {
           continue;
         }
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT' || leaving(error)) continue;
-        throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !leaving(error)) throw error;
       }
       if (Date.now() > until) {
         throw new Refused(`${lock}: another mishap.mts run holds this cause; run it again`);
