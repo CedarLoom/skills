@@ -1783,7 +1783,7 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
       print(printable(result));
     } else {
       const available = Object.entries(result.trackers).filter(([, p]) => p !== null).map(([name]) => name);
-      print(`mode: ${result.mode}${result.cedarloom ? ` (v${result.cedarloom.version})` : ''}`);
+      print(`mode: ${result.mode}${result.cedarloom ? ` (${result.cedarloom.version === undefined ? 'version unknown' : `v${result.cedarloom.version}`})` : ''}`);
       print(`trackers: ${available.length > 0 ? available.join(', ') : 'none'}`);
     }
     return 0;

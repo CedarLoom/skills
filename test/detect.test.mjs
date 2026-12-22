@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { CONTRACT_MAJOR, detectCedarLoom, findCedarLoom, hasFeature } from '../lib/detect.mts';
+import { detectCedarLoom, findCedarLoom, hasFeature } from '../lib/detect.mts';
 
 function writeMockBinary(dir, body, mode = 0o755) {
   const binDir = join(dir, 'bin');
@@ -73,12 +73,12 @@ test('detectCedarLoom ignores non-executable cedarloom and handles timeouts clea
 });
 
 // Runs the detector in a child process against a mock CLI with body, and returns what the child printed.
-function detectInChild(body) {
+function detectInChild(body, reads = []) {
   const dir = mkdtempSync(join(tmpdir(), 'skills-detect-child-'));
   try {
     const { binDir } = writeMockBinary(dir, body);
     const detect = pathToFileURL(join(import.meta.dirname, '..', 'lib', 'detect.mts')).href;
-    const script = `const { detectCedarLoom } = await import(${JSON.stringify(detect)}); console.log(JSON.stringify(detectCedarLoom({ env: { PATH: ${JSON.stringify(binDir)} } })));`;
+    const script = `const { detectCedarLoom } = await import(${JSON.stringify(detect)}); console.log(JSON.stringify(detectCedarLoom({ env: { PATH: ${JSON.stringify(binDir)} }, reads: ${JSON.stringify(reads)} })));`;
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   } finally {
@@ -88,50 +88,73 @@ function detectInChild(body) {
 
 const refused = (reason) => `cedarloom capabilities --json: output refused (${reason}), running without CedarLoom\n`;
 
-test('a refused capabilities output prints one stderr line with the reason and runs standalone', () => {
+test('output that is no JSON object prints one stderr line and runs standalone', () => {
   const cases = [
     ['exit 1', ''],
-    ["printf '{broken'", refused('not JSON')],
+    ["printf '{broken'", refused('not a JSON object')],
     ["printf '[]'", refused('not a JSON object')],
-    [`printf '{"version":"0.1.0","contract":{"major":"1"}}'`, refused('contract has no whole major')],
-    [`printf '{"features":{"workflow":true}}'`, refused('version is missing or empty')],
-    [`printf '{"version":"   ","features":{}}'`, refused('version is missing or empty')],
-    [`printf '{"version":"0.1.0","features":["workflow"]}'`, refused('features is not an object of booleans')],
-    [`printf '{"version":"0.1.0","features":{"workflow":"on"}}'`, refused('features is not an object of booleans')],
-    [`printf '{"version":"0.1.0","providers":[]}'`, refused('providers is not an object')],
-    [`printf '{"version":"0.1.0","skills":[1]}'`, refused('skills is not a list of strings')],
   ];
   for (const [body, stderr] of cases) assert.deepEqual(detectInChild(body), { status: 0, stdout: 'null\n', stderr }, body);
 });
 
-test('an output of contract major 7 is read', () => {
-  for (const major of [7]) {
-    const body = `printf '{"active":true,"version":"0.50.0","features":{"rules":true,"bench":false},"providers":{"issues":"github"},"skills":["workflow"],"githubHost":"github.com","contract":{"major":${major},"minor":0}}'`;
-    assert.deepEqual(detectInChild(body), {
+// `cedarloom capabilities --json` of CedarLoom 0.60.0, JSON contract 8, with no user configuration.
+const CONTRACT_8 = {
+  active: true,
+  version: '0.60.0',
+  features: { rules: true, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false },
+  providers: { repository: 'github', issues: 'github' },
+  skills: ['assistant', 'away', 'flows', 'setup', 'triggers', 'workflow'],
+  githubHost: 'github.com',
+  contract: { major: 8, minor: 0 },
+};
+const printing = (output) => `printf '${JSON.stringify(output)}'`;
+const read = (capabilities) => `${JSON.stringify(capabilities)}\n`;
+
+test('the output of contract 8 is read whole, and so is that of a later contract', () => {
+  for (const major of [8, 9]) {
+    const output = { ...CONTRACT_8, contract: { major, minor: 0 } };
+    assert.deepEqual(detectInChild(printing(output), ['kaizen']), {
       status: 0,
-      stdout: `{"active":true,"version":"0.50.0","features":["rules"],"providers":{"issues":"github"},"skills":["workflow"],"githubHost":"github.com","contract":{"major":${major},"minor":0}}\n`,
+      stdout: read({ ...output, features: ['rules', 'guard', 'away', 'scores'] }),
       stderr: '',
     }, `major ${major}`);
   }
 });
 
-test('an output of a lower contract major is refused with that reason', () => {
-  assert.deepEqual(detectInChild(`printf '{"version":"0.50.0","contract":{"major":6,"minor":0},"features":{}}'`), {
+test('a changed field turns off only what needs it: a switch that is no boolean is off, a blank version is none', () => {
+  const output = { ...CONTRACT_8, version: ' ', features: { rules: true, kaizen: 'on' } };
+  const { version, ...unversioned } = output;
+  assert.deepEqual(detectInChild(printing(output), ['kaizen']), {
     status: 0,
-    stdout: 'null\n',
-    stderr: refused('contract major 6 is not 7, the one these skills read'),
+    stdout: read({ ...unversioned, features: ['rules'] }),
+    stderr: 'cedarloom capabilities --json: features.kaizen is not true or false, so the CedarLoom kaizen feature is off\n',
   });
 });
 
-test('an output of another contract major is refused with that reason', () => {
-  assert.deepEqual(detectInChild(`printf '{"version":"9.0.0","contract":{"major":8,"minor":0},"features":{}}'`), {
+test('a missing field turns off only what needs it: a switch the caller reads says so in one line', () => {
+  const { kaizen, ...switches } = CONTRACT_8.features;
+  const output = { ...CONTRACT_8, features: switches };
+  const stdout = read({ ...output, features: ['rules', 'guard', 'away', 'scores'] });
+  assert.deepEqual(detectInChild(printing(output), ['kaizen']), {
     status: 0,
-    stdout: 'null\n',
-    stderr: refused('contract major 8 is not 7, the one these skills read'),
+    stdout,
+    stderr: 'cedarloom capabilities --json: features.kaizen is not true or false, so the CedarLoom kaizen feature is off\n',
+  });
+  assert.deepEqual(detectInChild(printing(output)), { status: 0, stdout, stderr: '' });
+  const { version, ...unversioned } = CONTRACT_8;
+  assert.deepEqual(detectInChild(printing(unversioned)), {
+    status: 0,
+    stdout: read({ ...unversioned, features: ['rules', 'guard', 'away', 'scores'] }),
+    stderr: '',
   });
 });
 
-test('the contract major these skills read is the one the pinned @cedarloom/cli prints', () => {
-  const file = new URL('../node_modules/@cedarloom/cli/contract/contract.json', import.meta.url);
-  assert.equal(CONTRACT_MAJOR, JSON.parse(readFileSync(file, 'utf8')).major, 'update the skills to the new contract (cli/contract/ in CedarLoom/cedarloom), then CONTRACT_MAJOR in lib/detect.mts');
+test('the pinned @cedarloom/cli declares the capabilities fields these skills read', () => {
+  const file = new URL('../node_modules/@cedarloom/cli/contract/capabilities.schema.json', import.meta.url);
+  const fields = Object.assign({}, ...JSON.parse(readFileSync(file, 'utf8')).allOf.map((part) => part.properties));
+  assert.deepEqual(
+    { version: fields.version?.type, switches: fields.features?.additionalProperties?.type },
+    { version: 'string', switches: 'boolean' },
+    'read the changed field another way in lib/detect.mts (cli/contract/ in CedarLoom/cedarloom)',
+  );
 });
