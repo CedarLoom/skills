@@ -2,7 +2,7 @@
 // Token budget for instruction files and docs: estimated tokens per file, protected spans, cuts by line range, dead references.
 // Usage: node token-budget.mts <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
 import { createHash } from 'node:crypto';
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, ftruncateSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { isIgnored, repoFiles } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
@@ -770,7 +770,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
     for (const [file, text] of Object.entries(p.contents)) {
       let fd: number;
       try {
-        fd = openSync(join(root, file), constants.O_WRONLY | constants.O_TRUNC | NOFOLLOW);
+        fd = openSync(join(root, file), constants.O_WRONLY | NOFOLLOW);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'ELOOP') {
           print(`error: ${file}: a symlink or in a symlinked folder: cut the file it points to`);
@@ -778,7 +778,8 @@ export function run(argv: string[], print: (line: string) => void = console.log)
         }
         throw e;
       }
-      try { writeFileSync(fd, text); } finally { closeSync(fd); }
+      // Windows opens no existing file with O_TRUNC alone.
+      try { ftruncateSync(fd); writeFileSync(fd, text); } finally { closeSync(fd); }
     }
     print(`${p.rows.length} cuts written; run check`);
     return 0;

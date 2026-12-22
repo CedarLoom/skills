@@ -166,8 +166,11 @@ test('write: stores entries local-only with hashes, tree, commit and date, repla
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.cedarloom/knowledge/verdicts.json'), 'utf8')), { entries: [expected] });
   assert.equal(readFileSync(join(root, '.git/info/exclude'), 'utf8').split('\n').filter((l) => l === '.cedarloom/knowledge/').length, 1);
   assert.equal(git('status', '--porcelain', '--untracked-files=all'), '');
-  assert.equal(statSync(join(root, '.cedarloom/knowledge')).mode & 0o777, 0o700);
-  assert.equal(statSync(join(root, '.cedarloom/knowledge/verdicts.json')).mode & 0o777, 0o600);
+  // Windows has no file modes: folder and file take the access rules of their parent.
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(join(root, '.cedarloom/knowledge')).mode & 0o777, 0o700);
+    assert.equal(statSync(join(root, '.cedarloom/knowledge/verdicts.json')).mode & 0o777, 0o600);
+  }
   assert.deepEqual(readBase(root, NOW).reuse.verdicts, [expected]);
 });
 

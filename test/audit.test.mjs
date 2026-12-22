@@ -358,14 +358,16 @@ test('token-budget: git calls ignore caller GIT_* repo variables and fail closed
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 
-  const corrupt = join(tempDir('token-budget-corrupt-'), 'x\u001b[2J');
+  // Windows takes no control character in a file name.
+  const [name, shown] = process.platform === 'win32' ? ['x', /corrupt-\w+\\x/] : ['x\u001b[2J', /x\?\[2J/];
+  const corrupt = join(tempDir('token-budget-corrupt-'), name);
   mkdirSync(corrupt);
   writeFileSync(join(corrupt, 'AGENTS.md'), 'Rules.\n');
   gitInit(corrupt);
   writeFileSync(join(corrupt, '.git/index'), 'not an index');
   const r = spawnSync(process.execPath, [TOKEN_BUDGET_SCRIPT, 'check', '--root', corrupt], { env: standaloneEnv(), encoding: 'utf8', windowsHide: true, timeout: 20_000, killSignal: 'SIGKILL' });
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /x\?\[2J/);
+  assert.match(r.stderr, shown);
 });
 
 // --- lint.mts tests ---

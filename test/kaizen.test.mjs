@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GIT, gitOptions, NO_FSMONITOR } from '../lib/git.mts';
@@ -72,6 +72,31 @@ test('kaizen keeps synced lib copies and the plugin carries its slim host hook c
   assert.equal(agyHooks['cedarloom-skills'].SessionStart.length, 1);
   assert.match(agyHooks['cedarloom-skills'].SessionStart[0].command, /mishap-hook\.mts --agent antigravity/);
 
+});
+
+test('each host starts the hook, in the default shell of the system where it uses one, and the command it names runs there', () => {
+  const read = (file) => JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
+  const root = mkdtempSync(join(tmpdir(), 'kaizen-hosts-'));
+  try {
+    const options = { env: standaloneEnv(root, { PATH: dirname(process.execPath) }), input: '{}', encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true };
+    const claude = read('hooks/claude-code.json').hooks.SessionStart[0].hooks[0];
+    // Codex fills in ${PLUGIN_ROOT} itself and starts the hook in the session's folder; Antigravity starts it in the plugin's.
+    const codex = read('hooks/codex.json').hooks.SessionStart[0].hooks[0].command.replaceAll('${PLUGIN_ROOT}', ROOT);
+    const antigravity = read('hooks.json')['cedarloom-skills'].SessionStart[0].command;
+    for (const r of [
+      spawnSync(claude.command, claude.args.map((arg) => arg.replaceAll('${CLAUDE_PLUGIN_ROOT}', ROOT)), { ...options, cwd: root }),
+      spawnSync(codex, { ...options, cwd: root, shell: true }),
+      spawnSync(antigravity, { ...options, cwd: ROOT, shell: true }),
+    ]) {
+      assert.equal(r.status, 0, r.stderr);
+      const reply = JSON.parse(r.stdout);
+      const line = reply.hookSpecificOutput?.additionalContext ?? reply.injectSteps[0].systemMessage.systemMessage;
+      const list = spawnSync(/`(node "[^"\\]+" list)`/.exec(line)[1], { ...options, cwd: root, shell: true });
+      assert.equal(list.status, 0, list.stderr);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('mishap.mts --help prints usage and add/list/top/status work standalone without cedarloom on PATH', () => {
@@ -528,7 +553,9 @@ test('mishap-hook.mts emits slim mishap guidance per host, writes no sessions.js
   }
 });
 
-test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilities --json and falls back to standalone without it', () => {
+// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
+const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
+test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilities --json and falls back to standalone without it', fakeCli, () => {
   const root = mkdtempSync(join(tmpdir(), 'kaizen-mode-'));
   try {
     // 1. Standalone without cedarloom on PATH

@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { detectCedarLoom, findCedarLoom, hasFeature } from '../lib/detect.mts';
 
+// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
+const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
+
 function writeMockBinary(dir, body, mode = 0o755) {
   const binDir = join(dir, 'bin');
   mkdirSync(binDir, { recursive: true });
@@ -32,7 +35,7 @@ test('detectCedarLoom returns null quickly when cedarloom is not on PATH', () =>
   }
 });
 
-test('detectCedarLoom parses valid cedarloom capabilities --json output', () => {
+test('detectCedarLoom parses valid cedarloom capabilities --json output', fakeCli, () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-detect-ok-'));
   try {
     const { binDir, bin } = writeMockBinary(
@@ -56,7 +59,7 @@ test('detectCedarLoom parses valid cedarloom capabilities --json output', () => 
   }
 });
 
-test('detectCedarLoom ignores non-executable cedarloom and handles timeouts cleanly', () => {
+test('detectCedarLoom ignores non-executable cedarloom and handles timeouts cleanly', fakeCli, () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-detect-edge-'));
   try {
     const nonExecDir = join(dir, 'nonexec');
@@ -86,9 +89,23 @@ function detectInChild(body, reads = []) {
   }
 }
 
+test('a cedarloom that is a batch file prints why it is not started and runs standalone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-detect-batch-'));
+  try {
+    writeFileSync(join(dir, 'cedarloom.CMD'), '@echo {}\r\n', { mode: 0o755 });
+    const detect = pathToFileURL(join(import.meta.dirname, '..', 'lib', 'detect.mts')).href;
+    const script = `const { detectCedarLoom } = await import(${JSON.stringify(detect)}); console.log(JSON.stringify(detectCedarLoom()));`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, PATH: dir, PATHEXT: '.CMD' } });
+    assert.deepEqual([r.status, r.stdout], [0, 'null\n']);
+    assert.match(r.stderr, /cedarloom\.CMD is a batch file, which these scripts cannot start yet.*; running without CedarLoom\n$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const refused = (reason) => `cedarloom capabilities --json: output refused (${reason}), running without CedarLoom\n`;
 
-test('output that is no JSON object prints one stderr line and runs standalone', () => {
+test('output that is no JSON object prints one stderr line and runs standalone', fakeCli, () => {
   const cases = [
     ['exit 1', ''],
     ["printf '{broken'", refused('not a JSON object')],
@@ -110,7 +127,7 @@ const CONTRACT_8 = {
 const printing = (output) => `printf '${JSON.stringify(output)}'`;
 const read = (capabilities) => `${JSON.stringify(capabilities)}\n`;
 
-test('the output of contract 8 is read whole, and so is that of a later contract', () => {
+test('the output of contract 8 is read whole, and so is that of a later contract', fakeCli, () => {
   for (const major of [8, 9]) {
     const output = { ...CONTRACT_8, contract: { major, minor: 0 } };
     assert.deepEqual(detectInChild(printing(output), ['kaizen']), {
@@ -121,7 +138,7 @@ test('the output of contract 8 is read whole, and so is that of a later contract
   }
 });
 
-test('a changed field turns off only what needs it: a switch that is no boolean is off, a blank version is none', () => {
+test('a changed field turns off only what needs it: a switch that is no boolean is off, a blank version is none', fakeCli, () => {
   const output = { ...CONTRACT_8, version: ' ', features: { rules: true, kaizen: 'on' } };
   const { version, ...unversioned } = output;
   assert.deepEqual(detectInChild(printing(output), ['kaizen']), {
@@ -131,7 +148,7 @@ test('a changed field turns off only what needs it: a switch that is no boolean 
   });
 });
 
-test('a missing field turns off only what needs it: a switch the caller reads says so in one line', () => {
+test('a missing field turns off only what needs it: a switch the caller reads says so in one line', fakeCli, () => {
   const { kaizen, ...switches } = CONTRACT_8.features;
   const output = { ...CONTRACT_8, features: switches };
   const stdout = read({ ...output, features: ['rules', 'guard', 'away', 'scores'] });

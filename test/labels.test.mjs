@@ -11,6 +11,8 @@ const ROOT = resolve(import.meta.dirname, '..');
 const REFINE = join(ROOT, 'skills/refine/scripts/refine.mts');
 const BACKLOG = join(ROOT, 'skills/backlog/scripts/backlog.mts');
 const REPO_LABELS = [{ name: 'bug' }, { name: 'cl:risk:routine' }, { name: 'cl:risk:elevated' }, { name: 'cl:risk:critical' }];
+// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
+const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
 const REFUSED = 'Run them in this order. If one is refused, stop there, give the user that exact command and each one after it, and go on with the other work. Write the label no other way.';
 
 const dir = mkdtempSync(join(tmpdir(), 'skills-labels-'));
@@ -123,7 +125,7 @@ test('each tracker gets its own command, with the full list where a write replac
   assert.deepEqual(labelCall('acli', 'PROJ', '7', ['a'], []).args.slice(-2), ['--labels', '<merged with live labels: +a>']);
 });
 
-test('with CedarLoom active the prefix and the command are its own', { skip: process.platform === 'win32' }, () => {
+test('with CedarLoom active the prefix and the command are its own', fakeCli, () => {
   const mock = join(dir, 'cedarloom');
   writeFileSync(mock, `#!/bin/sh\nif [ "$1" = config ]; then echo '{"labels":{"risk":"acme:class"}}'; else echo '{"version":"1.0.0","features":{}}'; fi\n`);
   chmodSync(mock, 0o755);
@@ -140,7 +142,7 @@ test('with CedarLoom active the prefix and the command are its own', { skip: pro
   assert.equal(run([...args, 'o/r#7', '--repo-labels', file(REPO_LABELS)], { pathEnv: dir }).lines[0], 'risk label: none set, the issue keeps acme:class:elevated: the repository has no label acme:class:critical');
 });
 
-test('where the CedarLoom config cannot be read, the text is still checked and no label command is printed', { skip: process.platform === 'win32' }, () => {
+test('where the CedarLoom config cannot be read, the text is still checked and no label command is printed', fakeCli, () => {
   const bin = join(dir, 'broken');
   mkdirSync(bin);
   writeFileSync(join(bin, 'cedarloom'), `#!/bin/sh\nif [ "$1" = config ]; then exit 1; fi\necho '{"version":"1.0.0","features":{}}'\n`);

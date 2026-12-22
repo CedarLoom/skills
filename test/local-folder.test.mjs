@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { devNull, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { GIT, NO_FSMONITOR, gitOptions } from '../lib/git.mts';
@@ -17,10 +17,10 @@ function withTemp(fn) {
   const makeRepo = () => {
     assert.ok(GIT, 'system git must be available for local-folder tests');
     const dir = makeDir('skills-local-folder-');
-    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull };
+    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
     const git = (...args) => execFileSync(
       GIT,
-      [...NO_FSMONITOR, '-c', `core.hooksPath=${devNull}`, '-C', dir, ...args],
+      [...NO_FSMONITOR, '-c', 'core.hooksPath=/dev/null', '-C', dir, ...args],
       { ...gitOptions(env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     ).trim();
     git('init', '-q');
@@ -42,7 +42,8 @@ test('prepareLocalFolder creates a 0o700 folder, appends info/exclude once, and 
     const { dir, git } = makeRepo();
     const first = prepareLocalFolder(dir, '.cedarloom/demo');
     assert.deepEqual(first, { dir: join(dir, '.cedarloom/demo'), excluded: true });
-    assert.equal(statSync(first.dir).mode & 0o777, 0o700);
+    // Windows has no file modes: the folder takes the access rules of its parent.
+    if (process.platform !== 'win32') assert.equal(statSync(first.dir).mode & 0o777, 0o700);
     assert.equal(readFileSync(join(dir, '.git/info/exclude'), 'utf8').split(/\r?\n/).filter((l) => l === '.cedarloom/demo/').length, 1);
 
     const second = prepareLocalFolder(dir, '.cedarloom/demo');

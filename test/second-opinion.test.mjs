@@ -13,8 +13,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SKILL_DIR = join(ROOT, 'skills/second-opinion');
 const ASK = join(SKILL_DIR, 'scripts/ask.mts');
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
-// The fake CLIs are scripts with a shebang line, which Windows does not start.
-const posix = { skip: process.platform === 'win32' };
+// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
+const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
 
 const PROJECT = {
   'src/add.js': 'export const add = (a, b) => a - b;\n',
@@ -24,8 +24,9 @@ const PROJECT = {
   'question.md': 'Does add do what its name says?\n',
 };
 
-// A project folder, a PATH folder with the fake CLIs (name: body of a Node script) and a log folder they can write to.
-function setup(t, clis) {
+// A project folder, a PATH folder with the fake CLIs (name: body of a Node script) and batch files (name: text), and a log
+// folder they can write to.
+function setup(t, clis, batch = {}) {
   const base = mkdtempSync(join(tmpdir(), 'second-opinion-test-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const [project, bin, log] = ['project', 'bin', 'log'].map((name) => join(base, name));
@@ -38,10 +39,11 @@ function setup(t, clis) {
     writeFileSync(join(bin, name), `#!${process.execPath}\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   }
+  for (const [name, body] of Object.entries(batch)) writeFileSync(join(bin, name), body, { mode: 0o755 });
   const ask = (...args) => {
     const r = spawnSync(process.execPath, [ASK, ...args], {
       cwd: project,
-      env: { ...process.env, PATH: bin, LOG: log, GIT_DIR: join(base, 'elsewhere') },
+      env: { ...process.env, PATH: bin, LOG: log, GIT_DIR: join(base, 'elsewhere'), ...(Object.keys(batch).length ? { PATHEXT: '.CMD' } : {}) },
       encoding: 'utf8',
       timeout: 30_000,
       killSignal: 'SIGKILL',
@@ -67,7 +69,7 @@ const ANSWERING = {
   opencode: recording('opencode', `'\\x1b[0mNo, from opencode'`),
 };
 
-test('every vendor gets the same brief, read-only, in a folder that holds only the scope', posix, (t) => {
+test('every vendor gets the same brief, read-only, in a folder that holds only the scope', fakeCli, (t) => {
   const { project, log, ask } = setup(t, ANSWERING);
   symlinkSync(join(project, 'other/private.txt'), join(project, 'src/link.txt'));
   const r = ask('run', '--question', 'question.md', '--path', join(project, 'src'), '--ask', 'claude=opus', '--ask', 'codex', '--ask', 'antigravity=gemini-x', '--ask', 'opencode=free/model');
@@ -100,7 +102,7 @@ test('every vendor gets the same brief, read-only, in a folder that holds only t
   }
 });
 
-test('a vendor that is missing, signed out or at its limit is named, and a lone answer is said', posix, (t) => {
+test('a vendor that is missing, signed out or at its limit is named, and a lone answer is said', fakeCli, (t) => {
   const { ask } = setup(t, {
     claude: `console.log(JSON.stringify({ is_error: true, result: 'Not logged in. Please run /login' })); process.exitCode = 1;`,
     agy: `console.error('Error: quota exceeded for this model'); process.exitCode = 1;`,
@@ -115,7 +117,7 @@ test('a vendor that is missing, signed out or at its limit is named, and a lone 
   assert.equal(r.json.results[2].reason,'Error: quota exceeded for this model');
 });
 
-test('at the time limit a CLI ends together with the program it started', posix, async (t) => {
+test('at the time limit a CLI ends together with the program it started', fakeCli, async (t) => {
   const beat = `const fs = require('node:fs'); setInterval(() => fs.appendFileSync(process.env.LOG + '/beat', '.'), 50);`;
   const { log, ask } = setup(t, {
     codex: `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(beat)}], { stdio: 'inherit' }); setInterval(() => {}, 1000);`,
@@ -130,7 +132,7 @@ test('at the time limit a CLI ends together with the program it started', posix,
   assert.equal(readFileSync(join(log, 'beat'), 'utf8').length, beats);
 });
 
-test('bad input starts no CLI', posix, (t) => {
+test('bad input starts no CLI', fakeCli, (t) => {
   const { log, ask } = setup(t, ANSWERING);
   const run = (...args) => ask('run', '--question', 'question.md', ...args);
   for (const [r, message] of [
@@ -149,11 +151,20 @@ test('bad input starts no CLI', posix, (t) => {
   assert.throws(() => readFileSync(join(log, 'claude.json')), { code: 'ENOENT' });
 });
 
-test('list names the installed CLIs', posix, (t) => {
+test('list names the installed CLIs', fakeCli, (t) => {
   const { ask } = setup(t, { agy: '' });
   const { claude, codex, antigravity, opencode } = ask('list').json;
   assert.match(antigravity, /\/bin\/agy$/);
   assert.deepEqual([claude, codex, opencode], [null, null, null]);
+});
+
+test('a CLI that is a batch file is named with the reason, and never started', (t) => {
+  const { log, ask } = setup(t, {}, { 'codex.CMD': 'echo started > "%LOG%\\started"\r\n' });
+  const r = ask('run', '--question', 'question.md', '--ask', 'codex');
+  assert.equal(r.status, 1, r.stderr);
+  assert.deepEqual(r.json.droppedOut, ['codex: failed']);
+  assert.match(r.json.results[0].reason, /codex\.CMD is a batch file, which these scripts cannot start yet/);
+  assert.throws(() => readFileSync(join(log, 'started')), { code: 'ENOENT' });
 });
 
 test('second-opinion passes the skill lint, only the user starts it, and README and docs list it', () => {
