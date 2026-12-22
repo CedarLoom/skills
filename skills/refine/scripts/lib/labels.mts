@@ -101,7 +101,7 @@ const levelOf = (name: string, prefix: string): number => RISK_LEVELS.findIndex(
 const isRiskLabel = (name: string, prefix: string): boolean => levelOf(name, prefix) >= 0;
 // Whether a label name a CLI gets sets a risk label, also inside a list or quotes the CLI would take apart.
 export const namesRiskLabel = (text: string, prefix: string = DEFAULT_PREFIX): boolean =>
-  text.split(/[;,]/).some((name) => isRiskLabel(name.replace(/["'\p{Cc}\p{Cf}]/gu, '').trim(), prefix.trim()));
+  text.split(/[;,\p{Cc}]/u).some((name) => isRiskLabel(name.replace(/["'\p{Cf}]/gu, '').trim(), prefix.trim()));
 
 interface RiskLabelPlan {
   /** The label the issue ends up with; null where the repository has none of the class. */
@@ -210,8 +210,8 @@ export function riskLabelCommand(argv: readonly string[], print: (line: string) 
   // Jira and Linear list no labels for a session, so there CedarLoom's own label names count as present.
   const unlisted = active && (target === null || !target.repo.includes('/'));
   const plan = planRiskLabel(risk, prefix, ticket, listed ?? (unlisted ? null : []));
+  const why = listed === null ? 'the labels of the repository were not read (--repo-labels)' : `the repository has no label ${prefix}${risk}`;
   if (plan.label === null) {
-    const why = listed === null ? 'the labels of the repository were not read (--repo-labels)' : `the repository has no label ${prefix}${risk}`;
     const kept = ticket.filter((name) => isRiskLabel(name, prefix));
     print(`risk label: none set, ${kept.length ? `the issue keeps ${kept.join(', ')}` : 'the Risk line stands alone'}: ${why}`);
     return 0;
@@ -236,7 +236,7 @@ export function riskLabelCommand(argv: readonly string[], print: (line: string) 
   for (const line of writes) print(`run: ${line}`);
   if (writes.length) print('Run them in this order. If one is refused, stop there, give the user that exact command and each one after it, and go on with the other work. Write the label no other way.');
   if (plan.lowers) {
-    print(`propose only: the Risk line says ${risk}, below the label. Only the user lowers it${plan.lower === null ? `, and the repository has no label ${prefix}${risk}` : ` to ${plan.lower}`}.`);
+    print(`propose only: the Risk line says ${risk}, below the label. Only the user lowers it${plan.lower === null ? `, and ${why}` : ` to ${plan.lower}`}.`);
     if (plan.lower !== null) for (const line of commands([plan.lower], [plan.label])) print(`user: ${line}`);
   }
   return 0;

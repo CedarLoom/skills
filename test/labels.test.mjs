@@ -62,6 +62,8 @@ test('a lower class is proposed to the user and never set', () => {
   ]);
   const only = label('routine', [{ name: 'cl:risk:critical' }], { repo: [{ name: 'cl:risk:critical' }] }).lines;
   assert.deepEqual(only.slice(1), ['propose only: the Risk line says routine, below the label. Only the user lowers it, and the repository has no label cl:risk:routine.']);
+  const unread = run(['risk-label', body('routine'), '--ticket', file({ labels: ['cl:risk:critical'] })]).lines;
+  assert.match(unread[1], /and the labels of the repository were not read/);
   const both = label('routine', [{ name: 'cl:risk:elevated' }, { name: 'cl:risk:routine' }]).lines;
   assert.equal(both[0], 'risk label: cl:risk:elevated (already set), replaces cl:risk:routine');
   assert.equal(both[1], 'run: gh issue edit 7 -R o/r --remove-label cl:risk:routine');
@@ -141,7 +143,7 @@ test('ready-check with the ticket warns of a missing or lower risk label and sta
 
 test('a backlog plan refuses a risk label, which the session writes itself', () => {
   const plan = (action) => ({ id: 'p1', repo: 'o/r', actions: [{ id: 'a1', issue: 7, updatedAt: '2026-12-01T09:00:00Z', ...action }] });
-  for (const action of [{ kind: 'labels', add: ['cl:risk:critical'] }, { kind: 'labels', remove: ['CL:risk:routine'] }, { kind: 'defer', label: 'cl:risk:routine' }, { kind: 'labels', add: ['cl:risk:routine '] }, { kind: 'labels', add: ['"cl:risk:routine"'] }, { kind: 'labels', add: ['x; cl:risk:routine'] }]) {
+  for (const action of [{ kind: 'labels', add: ['cl:risk:critical'] }, { kind: 'labels', remove: ['CL:risk:routine'] }, { kind: 'defer', label: 'cl:risk:routine' }, { kind: 'labels', add: ['cl:risk:routine '] }, { kind: 'labels', add: ['"cl:risk:routine"'] }, { kind: 'labels', add: ['x; cl:risk:routine'] }, { kind: 'labels', add: ['bug'], remove: ['cl:risk:critical\nx'] }]) {
     assert.throws(() => parsePlan(plan(action)), /a plan carries no risk label/);
   }
   assert.throws(() => parsePlan(plan({ kind: 'labels', add: ['acme:routine'] }), undefined, 'acme:'), /a plan carries no risk label/);
