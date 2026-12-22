@@ -27,15 +27,15 @@ Claude Code and Codex list a plugin's skills under the plugin's name. Claude Cod
 
 ## Who starts a skill
 
-You start every skill by its command, or a CedarLoom flow step names it. None starts by itself from plain words.
+You start every skill by its command, or a CedarLoom flow step names it. Except in Antigravity, none starts by itself from plain words.
 
 - **The switch:** each skill sets `disable-model-invocation: true` in `SKILL.md` and `allow_implicit_invocation: false` in `agents/openai.yaml`. [Claude Code](https://code.claude.com/docs/en/skills), [Codex](https://developers.openai.com/codex/skills) and [OpenCode](https://opencode.ai/docs/skills) then keep it out of the agent's list, so it costs no context. [Antigravity](https://antigravity.google/docs/skills) documents no such switch, so its agent can still pick one.
 - **A flow step** names the skill, and the worker's brief sends the worker to its `SKILL.md`. The switch does not affect that.
-- **Another skill** reads `../<name>/SKILL.md`, beside its own folder, and follows it: `refine` and `spec` use `shape`, `maintain` uses `audit`.
+- **Another skill** reads `../<name>/SKILL.md`, beside its own folder, and follows it: `refine` and `spec` use `shape`, `maintain` uses `audit`. Some read only a part of one, such as the risk classes of `spec`.
 - **A scheduled task in a Claude Code session** does not run a skill given as its prompt. Let the prompt name the skill's file instead.
 
 ## Format
 
-The skills follow the [Agent Skills specification](https://agentskills.io/specification), its open skill directory and front matter format. Some skills add Claude Code front matter keys (`argument-hint`, `disable-model-invocation`) that the specification does not define and its reference validator rejects.
+The skills follow the [Agent Skills specification](https://agentskills.io/specification), its open skill directory and front matter format. Every skill adds the Claude Code front matter key `disable-model-invocation`, and some add `argument-hint`, which the specification does not define and its reference validator rejects.
 
 Full list of acknowledgements: [Acknowledgements on the CedarLoom site](https://cedarloom.github.io/#acknowledgements).
