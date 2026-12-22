@@ -9,7 +9,8 @@
 //        node backlog.mts --help
 // Exit 0 ok, 1 refused, incomplete fetch, rate limit, skipped/failed apply, spec rewrite or failed ready-check, 2 bad input, 3 unexpected failure.
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { detectMode } from './lib/detect.mts';
@@ -147,6 +148,8 @@ interface IssueView {
   readonly milestone: string | null;
   readonly comments: readonly { readonly author: string | null; readonly body: string; readonly at: string }[];
   readonly blockedBy?: readonly string[] | undefined;
+  /** The Azure revision this view shows. */
+  readonly rev?: number | undefined;
 }
 
 class RateLimited extends Error {}
@@ -248,6 +251,17 @@ function validateTarget(raw: string, tracker: TrackerKind): string {
 function realRunner(program: string, args: readonly string[], input?: string): string {
   const bin = executable(program);
   if (!bin) throw new Error(`${program} is not on PATH`);
+  if (program === 'az' && input !== undefined) {
+    // az reads a request body from a file only.
+    const dir = mkdtempSync(join(tmpdir(), 'backlog-'));
+    try {
+      const file = join(dir, 'body.json');
+      writeFileSync(file, input);
+      return realRunner(program, args.map((arg) => (arg === '-' ? file : arg)));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
   return execFileSync(bin, [...args], {
     encoding: 'utf8',
     ...(input !== undefined ? { input } : {}),
@@ -936,11 +950,11 @@ function buildCommentCall(plan: Plan, a: Action, text: string, tracker: TrackerK
   }
 }
 
-function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdValue: string, currentLabels?: readonly string[]): BuiltCliCall {
+function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdValue: string, currentLabels?: readonly string[], rev?: number): BuiltCliCall {
   const n = String(a.issue);
   if (tracker === 'pasted') return { program: 'pasted', args: [], unsupported: 'pasted mode has no tracker CLI; apply approved actions manually' };
-  if (a.kind === 'defer') return labelCall(tracker, plan.repo, n, [deferLabelOf(a)], [], currentLabels);
-  if (a.kind === 'labels') return labelCall(tracker, plan.repo, n, a.add ?? [], a.remove ?? [], currentLabels);
+  if (a.kind === 'defer') return labelCall(tracker, plan.repo, n, [deferLabelOf(a)], [], currentLabels, rev);
+  if (a.kind === 'labels') return labelCall(tracker, plan.repo, n, a.add ?? [], a.remove ?? [], currentLabels, rev);
   switch (tracker) {
     case 'gh': {
       switch (a.kind) {
@@ -1377,6 +1391,7 @@ function viewIssue(plan: Plan, a: Action, tracker: TrackerKind, run: ToolRunner)
     milestone: norm.milestone?.title ?? null,
     comments,
     ...(blockedBy !== undefined ? { blockedBy } : {}),
+    ...(typeof parsed['rev'] === 'number' ? { rev: parsed['rev'] } : {}),
   };
 }
 
@@ -1478,7 +1493,7 @@ export function applyPlan(
         if (!blockerIdValue) throw new Error(`no issue id for ${refOf(plan, a, tracker)}`);
       }
       const beforeMarkers = a.kind === 'comment' ? markerCount(before, plan, a) : undefined;
-      const built = buildActionCall(plan, a, tracker, blockerIdValue, before.labels.map((l) => l.name));
+      const built = buildActionCall(plan, a, tracker, blockerIdValue, before.labels.map((l) => l.name), before.rev);
       callTool(run, built.program, built.args, built.stdin);
 
       const after = viewIssue(plan, a, tracker, run);
