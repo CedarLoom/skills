@@ -62,6 +62,18 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Unit tests without cedarloom on PATH
         run: node --test test/*.test.mjs
+      # What a release puts on stable, as a plain copy outside the repository: no node_modules is near it. Two kinds of tests judge the
+      # source alone: the skill lint, and the contract test, which reads the pinned @cedarloom/cli.
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: Unit tests in the shipped tree
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .github/tools
+          node .github/scripts/release-tree.mjs --out "$RUNNER_TEMP/tree"
+          cd "$RUNNER_TEMP/tree"
+          node --test --test-skip-pattern="skill lint|pinned @cedarloom/cli" test/*.test.mjs
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: The shipped tree against its source
+        run: node --test .github/scripts/release-tree.test.mjs
       # None depends on the Node.js version: the newest leg runs them, every leg runs the unit tests.
       # mirror.gcr.io avoids Docker Hub rate limits; the image trusts git only at /data.
       - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
@@ -124,6 +136,14 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Unit tests
         run: node --test "test/*.test.mjs"
+      - if: ${{ !cancelled() }}
+        name: Unit tests in the shipped tree
+        shell: bash
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .github/tools
+          node .github/scripts/release-tree.mjs --out "$RUNNER_TEMP/tree"
+          cd "$RUNNER_TEMP/tree"
+          node --test --test-skip-pattern="skill lint|pinned @cedarloom/cli" test/*.test.mjs
 
   check:
     if: ${{ always() && github.event_name != 'push' }}

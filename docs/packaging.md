@@ -15,7 +15,8 @@ The repository root is the plugin: each skill is a real folder in `skills/<name>
 
 `lib/` holds strict TypeScript helpers, which each skill's `scripts/lib/` copies byte for byte; the package exports no JavaScript from `lib/`:
 
-- `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`), `startable`, which refuses a batch file with a reason, and `openNoFollow`, which refuses a link on every system.
+- `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`), `executable`, which finds a program in `PATH`, and `openNoFollow`, which refuses a link on every system.
+- `lib/start.mts`: starts another CLI by `cross-spawn`, the same way on every system, loaded at the first start ([Releasing](releasing.md#shipped-tree)).
 - `lib/help.mts`: standard `--help` usage output from a script's leading comment block.
 - `lib/detect.mts`: fast `cedarloom` autodetection via `PATH` lookup and `cedarloom capabilities --json` with a short timeout and standalone `null` fallback; it reads any contract version and checks each field the skills read by itself, so a missing one turns off only what needs it.
 
@@ -28,4 +29,6 @@ npm ci --ignore-scripts
 node .github/scripts/check.mjs
 node --test test/*.test.mjs
 npm pack --dry-run
+npm ci --ignore-scripts --prefix .github/tools
+node --test .github/scripts/release-tree.test.mjs
 ```

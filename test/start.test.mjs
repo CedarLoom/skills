@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
+import { test } from 'node:test';
+import { executable } from '../lib/git.mts';
+import { crossSpawn } from '../lib/start.mts';
+import { answering, fakeCli } from './fake-cli.mjs';
+
+const ROOT = join(import.meta.dirname, '..');
+const OPTIONS = { encoding: 'utf8', windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' };
+const ARGUMENTS = [
+  '', ' ', 'two words', '"quoted"', 'a "b" c', "it's", 'a&b', '& echo injected', '"& echo injected', '" & echo injected & "', '%PATH%', '100%', '%%', '%cd:~,%',
+  '^', 'a^b', '^^&', '!PATH!', 'a|b', '<in', '>out', '(x)', '\\', 'C:\\dir\\', 'C:\\two words\\', '\\"', '\\\\"x', '*', '?', '$HOME', '`id`', ';,=', '--flag=a b', '\u00fc \u65e5\u672c',
+];
+
+function folder(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'skills start & test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  return dir;
+}
+
+test('every argument reaches a CLI that npm installed as it was given', async (t) => {
+  const dir = folder(t);
+  fakeCli(dir, 'echo-args', 'process.stdout.write(JSON.stringify(process.argv.slice(2)));');
+  const cli = executable('echo-args', dir);
+  const sync = crossSpawn().spawnSync(cli, ARGUMENTS, OPTIONS);
+  assert.deepEqual([sync.status, sync.stderr], [0, ''], sync.error?.message);
+  assert.deepEqual(JSON.parse(sync.stdout), ARGUMENTS);
+  const child = crossSpawn().spawn(cli, ARGUMENTS, { windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' });
+  const [out, [code]] = await Promise.all([text(child.stdout), once(child, 'close')]);
+  assert.equal(code, 0);
+  assert.deepEqual(JSON.parse(out), ARGUMENTS);
+});
+
+test('an argument with a line break arrives whole or is refused, never cut', (t) => {
+  const dir = folder(t);
+  const cli = fakeCli(dir, 'echo-args', 'process.stdout.write(JSON.stringify(process.argv.slice(2)));');
+  const start = () => crossSpawn().spawnSync(cli, ['one\ntwo'], OPTIONS);
+  // cmd.exe ends a command at a line break.
+  if (process.platform === 'win32') assert.throws(start, { code: 'ERR_INVALID_ARG_VALUE' });
+  else assert.deepEqual(JSON.parse(start().stdout), ['one\ntwo']);
+});
+
+test('a copy of a skill without the package says so once and goes on without other CLIs', (t) => {
+  const dir = folder(t);
+  cpSync(join(ROOT, 'skills/backlog'), join(dir, 'backlog'), { recursive: true });
+  rmSync(join(dir, 'backlog/scripts/lib/cross-spawn.cjs'), { force: true });
+  fakeCli(join(dir, 'bin'), 'cedarloom', answering({ version: '0.60.0', features: {} }));
+  const env = { ...process.env, CEDARLOOM_ACTIVE: '', PATH: join(dir, 'bin'), NODE_PATH: '' };
+  const r = spawnSync(process.execPath, [join(dir, 'backlog/scripts/backlog.mts'), 'mode', '--json'], { ...OPTIONS, cwd: dir, env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).mode, 'standalone');
+  assert.equal(r.stderr, 'this copy of the skills lacks the cross-spawn package and starts no other CLI: update the cedarloom command, install the plugin from the branch stable, or run npm ci in a checkout; running without CedarLoom\n');
+});

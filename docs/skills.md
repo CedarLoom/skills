@@ -1,6 +1,6 @@
 # Skills
 
-Every skill runs standalone with Node.js built-ins and zero external runtime dependencies. When the `cedarloom` CLI is installed on `PATH`, skills detect its active capabilities and unlock optional CedarLoom integrations.
+Every skill runs standalone with Node.js alone; only starting another CLI needs the package that a release bundles ([Releasing](releasing.md#which-copy-has-the-package)). When the `cedarloom` CLI is installed on `PATH`, skills detect its active capabilities and unlock optional CedarLoom integrations.
 
 | Skill | What it does |
 | --- | --- |

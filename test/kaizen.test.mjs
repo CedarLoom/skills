@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
-  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -16,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GIT, gitOptions, NO_FSMONITOR } from '../lib/git.mts';
+import { answering, fakeCli } from './fake-cli.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SKILL_DIR = join(ROOT, 'skills/kaizen');
@@ -35,15 +35,6 @@ function standaloneEnv(root, extra = {}) {
     ANTIGRAVITY_HOME: join(root, 'antigravity'),
     ...extra,
   };
-}
-
-function writeMockCedarLoom(dir, body) {
-  const binDir = join(dir, 'bin');
-  mkdirSync(binDir, { recursive: true });
-  const bin = join(binDir, 'cedarloom');
-  writeFileSync(bin, `#!/bin/sh\n${body}\n`);
-  chmodSync(bin, 0o755);
-  return binDir;
 }
 
 test('kaizen keeps synced lib copies and the plugin carries its slim host hook configs', () => {
@@ -553,9 +544,7 @@ test('mishap-hook.mts emits slim mishap guidance per host, writes no sessions.js
   }
 });
 
-// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
-const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
-test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilities --json and falls back to standalone without it', fakeCli, () => {
+test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilities --json and falls back to standalone without it', () => {
   const root = mkdtempSync(join(tmpdir(), 'kaizen-mode-'));
   try {
     // 1. Standalone without cedarloom on PATH
@@ -565,10 +554,8 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
     assert.deepEqual(JSON.parse(standalone.stdout), { mode: 'standalone', improve: false });
 
     // 2. Mock cedarloom with measures enabled (without kaizen improve feature)
-    const measuresDir = writeMockCedarLoom(
-      join(root, 'mock-measures'),
-      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","features":{"workflow":true,"measures":true},"providers":{"issues":"github"}}\'; else exit 2; fi',
-    );
+    const measuresDir = join(root, 'mock-measures');
+    fakeCli(measuresDir, 'cedarloom', answering({ version: '0.42.0', features: { workflow: true, measures: true }, providers: { issues: 'github' } }));
     const measuresRes = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], {
       cwd: root,
       env: standaloneEnv(root, { PATH: measuresDir }),
@@ -578,10 +565,8 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
     assert.deepEqual(JSON.parse(measuresRes.stdout), { mode: 'cedarloom', improve: false });
 
     // 3. Mock cedarloom with kaizen feature enabled
-    const improveDir = writeMockCedarLoom(
-      join(root, 'mock-improve'),
-      'if [ "$1" = "capabilities" ] && [ "$2" = "--json" ]; then printf \'{"version":"0.42.0","features":{"workflow":true,"measures":true,"kaizen":true},"providers":{"issues":"github"}}\'; else exit 2; fi',
-    );
+    const improveDir = join(root, 'mock-improve');
+    fakeCli(improveDir, 'cedarloom', answering({ version: '0.42.0', features: { workflow: true, measures: true, kaizen: true }, providers: { issues: 'github' } }));
     const improveRes = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], {
       cwd: root,
       env: standaloneEnv(root, { PATH: improveDir }),
@@ -591,10 +576,8 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
     assert.deepEqual(JSON.parse(improveRes.stdout), { mode: 'cedarloom', improve: true });
 
     // 4. An output without the kaizen switch stays in CedarLoom mode with Improve off, and says so
-    const unswitchedDir = writeMockCedarLoom(
-      join(root, 'mock-unswitched'),
-      'printf \'{"version":"0.60.0","features":{"rules":true},"contract":{"major":8,"minor":0}}\'',
-    );
+    const unswitchedDir = join(root, 'mock-unswitched');
+    fakeCli(unswitchedDir, 'cedarloom', answering({ version: '0.60.0', features: { rules: true }, contract: { major: 8, minor: 0 } }));
     const unswitchedRes = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], {
       cwd: root,
       env: standaloneEnv(root, { PATH: unswitchedDir }),
@@ -604,7 +587,8 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
     assert.equal(unswitchedRes.stderr, 'cedarloom capabilities --json: features.kaizen is not true or false, so the CedarLoom kaizen feature is off\n');
 
     // 5. Failing mock cedarloom falls back cleanly to standalone mode
-    const brokenDir = writeMockCedarLoom(join(root, 'mock-broken'), 'exit 1');
+    const brokenDir = join(root, 'mock-broken');
+    fakeCli(brokenDir, 'cedarloom', 'process.exit(1);');
     const brokenRes = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], {
       cwd: root,
       env: standaloneEnv(root, { PATH: brokenDir }),

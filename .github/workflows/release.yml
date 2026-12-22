@@ -1,7 +1,7 @@
 name: Release
 
 # Lockstep release-please workflow: keeps one release pull request open on main, creates the
-# GitHub Release on v<x.y.z>, pushes the plugin's `<plugin>--v<x.y.z>` tag, fast-forwards `stable`,
+# GitHub Release on v<x.y.z>, commits the shipped tree (docs/releasing.md) on the plugin's `<plugin>--v<x.y.z>` tag and `stable`,
 # publishes `@cedarloom/skills` to npm via OIDC trusted publishing (the tarball is built first, in a job without that identity; the npm job publishes it from the `npm` environment the trusted publisher names, on main only), and then asks CedarLoom/cedarloom to move its skills pin
 # (its workflow Skills pin; its hourly schedule is the fallback).
 #
@@ -67,6 +67,7 @@ jobs:
     outputs:
       # Not named sha, commit or head: CodeQL takes a checkout of such a name for a pull request head. It is a commit on main.
       revision: ${{ steps.rel.outputs.revision }}
+      digest: ${{ steps.tree.outputs.digest }}
     steps:
       # The release commit: the commit of this run, or, for a run that finishes a release, the commit of its tag, and
       # while the tag does not exist yet the merge commit of the release pull request still pending.
@@ -112,10 +113,26 @@ jobs:
           name: package
           path: ${{ runner.temp }}/package/*.tgz
           if-no-files-found: error
+      # The files the shipped tree adds to the release commit or changes in it, as one tar with sorted names, fixed owner and times,
+      # so the same files have the same digest. The build runs the repository's code, so this job gets no write token: the job
+      # plugin-ref commits these files and no others.
+      - id: tree
+        name: Build the shipped tree
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .github/tools
+          node .github/scripts/release-tree.mjs --out "$RUNNER_TEMP/tree" > "$RUNNER_TEMP/generated"
+          mkdir "$RUNNER_TEMP/plugin-files"
+          tar --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u=rw,go=r -C "$RUNNER_TEMP/tree" -cf "$RUNNER_TEMP/plugin-files/plugin-files.tar" -T "$RUNNER_TEMP/generated"
+          echo "digest=$(sha256sum "$RUNNER_TEMP/plugin-files/plugin-files.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-files
+          path: ${{ runner.temp }}/plugin-files/plugin-files.tar
+          if-no-files-found: error
 
   release:
     needs: build
-    # Only main releases: a dispatch on another ref creates no release, tag or stable move that no later run could publish.
+    # Only main releases: a dispatch on another ref creates no release that no later run could publish.
     if: ${{ github.repository == 'CedarLoom/skills' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     # The release App's private key is a secret of this environment, which only main may deploy to.
@@ -124,7 +141,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-release-${{ needs.build.outputs.revision }}
       cancel-in-progress: false
-    # The job's own token reads and labels the release pull request; the App token writes the Release, tag and stable.
+    # The job's own token reads and labels the release pull request; the App token creates the Release with its tag.
     permissions:
       contents: read
       pull-requests: write
@@ -151,10 +168,9 @@ jobs:
           permission-workflows: write
       - if: ${{ steps.pr.outputs.number != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: # zizmor: ignore[artipacked] the job pushes stable and the plugin tag with these credentials
+        with:
           ref: ${{ needs.build.outputs.revision }}
-          fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       # A run that finds the release pull request already labelled tagged still publishes what is left: the version is
       # then the manifest's at the release commit, only where the tag v<version> is that commit, and its GitHub Release exists.
       # A release that stable has moved past is refused: finished late, it would take GitHub's Latest or move cedarloom's pin back.
@@ -180,8 +196,11 @@ jobs:
           fi
           [ -z "$TAG_INPUT" ] || [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not released from commit $SHA ($version)"; exit 1; }
           if [ -n "$version" ]; then
+            # $SHA is on main, so it is new to stable unless stable is ahead of it: by the commit of this release alone, whose first
+            # parent it then is, or by a newer release.
             state=$(gh api "repos/$REPO/compare/stable...$SHA" --jq .status)
-            case "$state" in identical|ahead) ;; *) echo "::error::stable is not an ancestor of $SHA ($state): a newer release is out"; exit 1 ;; esac
+            [ "$state" != behind ] || [ "$(gh api "repos/$REPO/commits/stable" --jq '.parents[0].sha')" != "$SHA" ] || state=identical
+            case "$state" in identical|ahead|diverged) ;; *) echo "::error::stable is past $SHA ($state): a newer release is out"; exit 1 ;; esac
             echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
       - if: ${{ steps.pr.outputs.number != '' }}
@@ -194,30 +213,95 @@ jobs:
           gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
             gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
       - if: ${{ steps.pr.outputs.number != '' }}
-        name: Push the plugin version tag
-        env:
-          VERSION: ${{ steps.v.outputs.version }}
-        run: |
-          name=$(jq -er '.name' .claude-plugin/plugin.json)
-          tag="${name}--v${VERSION}"
-          if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            git tag "$tag" "$SHA"
-            git push origin "refs/tags/$tag"
-          fi
-      - if: ${{ steps.pr.outputs.number != '' }}
-        name: Move stable to the release tag
-        env:
-          TAG: v${{ steps.v.outputs.version }}
-        run: |
-          git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
-          git push origin "refs/tags/$TAG^{commit}:refs/heads/stable"
-      - if: ${{ steps.pr.outputs.number != '' }}
         name: Mark the release pull request as tagged
         env:
           PR: ${{ steps.pr.outputs.number }}
         run: |
           gh label create 'autorelease: tagged' --repo "$REPO" --color ededed --description 'release-please: release created' --force
           gh pr edit "$PR" --repo "$REPO" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
+
+  # The shipped tree: the release commit with the files of the job build, as one commit whose first parent is the release commit and
+  # whose second is the previous stable, so stable only moves forward and a clone of it fast-forwards. The job pushes with the release
+  # App's token, and nothing until the files match the digest of build and the commit changes them alone. A rerun finds the tag in place.
+  plugin-ref:
+    needs: [release, build]
+    if: ${{ github.repository == 'CedarLoom/skills' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    # The release App's private key is a secret of this environment, which only main may deploy to.
+    environment: release
+    timeout-minutes: 10
+    # One group for every release: the job builds its commit on the current stable and moves stable, so two releases never overlap.
+    # queue: max keeps every waiting release: by default a third arrival replaces the one pending.
+    concurrency:
+      group: ${{ github.workflow }}-plugin-ref
+      cancel-in-progress: false
+      queue: max
+    permissions: {}
+    env:
+      RELEASE_SHA: ${{ needs.build.outputs.revision }}
+      TAG: cedarloom-skills--v${{ needs.release.outputs.version }}
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # zizmor: ignore[artipacked] the job pushes stable and the plugin tag with these credentials
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin-files
+          path: ${{ runner.temp }}/plugin-files
+      - name: Check the digest of the files
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          [ "$(sha256sum "$RUNNER_TEMP/plugin-files/plugin-files.tar" | cut -d' ' -f1)" = "$DIGEST" ] || { echo "::error::the files do not match the digest of the job build"; exit 1; }
+      - id: ref
+        name: Make the generated commit
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+            commit=$(git rev-parse "$TAG^{commit}")
+          else
+            # The index holds the release commit's tree, whatever commit this run checked out, with the generated files on top.
+            git read-tree "$RELEASE_SHA"
+            mkdir "$RUNNER_TEMP/ref"
+            tar -xf "$RUNNER_TEMP/plugin-files/plugin-files.tar" -C "$RUNNER_TEMP/ref"
+            tar -tf "$RUNNER_TEMP/plugin-files/plugin-files.tar" | git --work-tree="$RUNNER_TEMP/ref" add -f --pathspec-from-file=-
+            tree=$(git write-tree)
+            # Stable already holding this release commit, or a later one, stays: this tag then has no second parent.
+            parents=(-p "$RELEASE_SHA")
+            git merge-base --is-ancestor "$RELEASE_SHA" origin/stable || parents+=(-p origin/stable)
+            commit=$(GIT_AUTHOR_NAME=cedarloom-release GIT_AUTHOR_EMAIL=noreply@github.com GIT_COMMITTER_NAME=cedarloom-release GIT_COMMITTER_EMAIL=noreply@github.com \
+              git commit-tree "$tree" "${parents[@]}" -m "chore: build the plugin into $TAG")
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      # The commit, new or found in place, changes the files of the job build and nothing else, and holds their bytes.
+      - name: Check the generated commit
+        env:
+          COMMIT: ${{ steps.ref.outputs.commit }}
+        run: |
+          [ "$(git rev-parse "$COMMIT^1")" = "$RELEASE_SHA" ] || { echo "::error::$COMMIT does not descend from $RELEASE_SHA"; exit 1; }
+          changed=$(git diff --name-only "$RELEASE_SHA" "$COMMIT" | LC_ALL=C sort)
+          [ "$changed" = "$(tar -tf "$RUNNER_TEMP/plugin-files/plugin-files.tar" | LC_ALL=C sort)" ] || { echo "::error::$COMMIT changes other files than the build: $changed"; exit 1; }
+          outside=$(grep -Ev '^(skills/[^/]+/scripts/)?lib/(start\.mts|cross-spawn\.cjs)$' <<< "$changed" || true)
+          [ -z "$outside" ] || { echo "::error::$COMMIT changes more than the start helpers: $outside"; exit 1; }
+          while IFS= read -r file; do
+            git show "$COMMIT:$file" | cmp - <(tar -xOf "$RUNNER_TEMP/plugin-files/plugin-files.tar" "$file") || { echo "::error::$file is not the built one"; exit 1; }
+          done <<< "$changed"
+      - name: Push the tag and move stable
+        env:
+          COMMIT: ${{ steps.ref.outputs.commit }}
+        run: |
+          git push origin "$COMMIT:refs/tags/$TAG"
+          # Stable moves forward only: it stays where it holds this release commit, as after a rerun or a newer release.
+          git fetch --no-tags origin stable
+          git merge-base --is-ancestor "$RELEASE_SHA" FETCH_HEAD || git push origin "$COMMIT:refs/heads/stable"
 
   npm:
     needs: [release, build]
@@ -266,7 +350,7 @@ jobs:
           tag: v${{ needs.release.outputs.version }}
 
   pin:
-    needs: [release, npm]
+    needs: [release, plugin-ref, npm]
     if: ${{ github.repository == 'CedarLoom/skills' && needs.release.outputs.version != '' }}
     runs-on: ubuntu-latest
     # The release App's private key is a secret of this environment, which only main may deploy to.
@@ -292,12 +376,12 @@ jobs:
   # run replaces, without having started: such a run changes no issue unless another job failed or was cancelled. The other
   # jobs are named one by one, as they run beside release-please.
   failure-issue:
-    needs: [release-please, build, release, npm, finish, pin]
+    needs: [release-please, build, release, plugin-ref, npm, finish, pin]
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main'
       && (contains(needs.*.result, 'failure')
       || needs.build.result == 'cancelled' || needs.release.result == 'cancelled' || needs.npm.result == 'cancelled'
-      || needs.finish.result == 'cancelled' || needs.pin.result == 'cancelled'
+      || needs.finish.result == 'cancelled' || needs.pin.result == 'cancelled' || needs.plugin-ref.result == 'cancelled'
       || (needs.release-please.result == 'cancelled' && needs.release-please.outputs.started == 'true')
       || (needs.release-please.result != 'cancelled' && needs.npm.result == 'success')) }}
     permissions: { issues: write }

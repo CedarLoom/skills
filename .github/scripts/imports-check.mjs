@@ -1,6 +1,6 @@
 // Verifies that lib/, skills/ and hooks/ runtime TypeScript/JavaScript files import only Node.js built-ins
-// (`node:*`) and relative modules within lib/, their own skill folder or the plugin's hooks/ and skills/ (zero external
-// runtime deps), and that synced helpers under skills/*/scripts/lib/ match root lib/ byte-for-byte.
+// (`node:*`) and relative modules within lib/, their own skill folder or the plugin's hooks/ and skills/ (no external
+// runtime dependency but cross-spawn, which the start helper alone loads), and that synced helpers under skills/*/scripts/lib/ match root lib/ byte-for-byte.
 // Usage: node .github/scripts/imports-check.mjs
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const START_HELPER = /^(?:skills\/[^/]+\/scripts\/)?lib\/start\.mts$/;
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const STATIC = /(?:^|;)[ \t]*(?:import|export)\b[^'";]*\bfrom\s*(['"])([^'"\n]+)\1/gmd;
 const DYNAMIC = /\b(?:import\s*(?:\(\s*)?|require\(\s*)(['"])([^'"\n]+)\1/gd;
@@ -66,7 +67,7 @@ export function importErrors(relPath, text) {
   const inHooks = relPath.startsWith('hooks/');
 
   for (const spec of extractSpecifiers(text)) {
-    if (spec.startsWith('node:')) continue;
+    if (spec.startsWith('node:') || (spec === 'cross-spawn' && START_HELPER.test(relPath))) continue;
     if (!spec.startsWith('.')) {
       errors.push(`${relPath}: disallowed external import "${spec}" (only node:* built-ins and relative imports inside the repository are allowed)`);
       continue;

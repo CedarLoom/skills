@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { labelCall } from '../lib/labels.mts';
 import { parsePlan } from '../skills/backlog/scripts/backlog.mts';
+import { fakeCli } from './fake-cli.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const REFINE = join(ROOT, 'skills/refine/scripts/refine.mts');
 const BACKLOG = join(ROOT, 'skills/backlog/scripts/backlog.mts');
 const REPO_LABELS = [{ name: 'bug' }, { name: 'cl:risk:routine' }, { name: 'cl:risk:elevated' }, { name: 'cl:risk:critical' }];
-// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
-const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
 const REFUSED = 'Run them in this order. If one is refused, stop there, give the user that exact command and each one after it, and go on with the other work. Write the label no other way.';
 
 const dir = mkdtempSync(join(tmpdir(), 'skills-labels-'));
@@ -125,10 +124,8 @@ test('each tracker gets its own command, with the full list where a write replac
   assert.deepEqual(labelCall('acli', 'PROJ', '7', ['a'], []).args.slice(-2), ['--labels', '<merged with live labels: +a>']);
 });
 
-test('with CedarLoom active the prefix and the command are its own', fakeCli, () => {
-  const mock = join(dir, 'cedarloom');
-  writeFileSync(mock, `#!/bin/sh\nif [ "$1" = config ]; then echo '{"labels":{"risk":"acme:class"}}'; else echo '{"version":"1.0.0","features":{}}'; fi\n`);
-  chmodSync(mock, 0o755);
+test('with CedarLoom active the prefix and the command are its own', () => {
+  fakeCli(dir, 'cedarloom', `console.log(process.argv[2] === 'config' ? '{"labels":{"risk":"acme:class"}}' : '{"version":"1.0.0","features":{}}');`);
   const args = ['risk-label', body('critical'), '--ticket', file({ labels: ['acme:class:elevated'] }), '--issue'];
   const listed = ['--repo-labels', file([{ name: 'acme:class:critical' }])];
   assert.deepEqual(run([...args, 'o/r#7', ...listed], { pathEnv: dir }).lines.slice(0, 3), [
@@ -142,11 +139,9 @@ test('with CedarLoom active the prefix and the command are its own', fakeCli, ()
   assert.equal(run([...args, 'o/r#7', '--repo-labels', file(REPO_LABELS)], { pathEnv: dir }).lines[0], 'risk label: none set, the issue keeps acme:class:elevated: the repository has no label acme:class:critical');
 });
 
-test('where the CedarLoom config cannot be read, the text is still checked and no label command is printed', fakeCli, () => {
+test('where the CedarLoom config cannot be read, the text is still checked and no label command is printed', () => {
   const bin = join(dir, 'broken');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'cedarloom'), `#!/bin/sh\nif [ "$1" = config ]; then exit 1; fi\necho '{"version":"1.0.0","features":{}}'\n`);
-  chmodSync(join(bin, 'cedarloom'), 0o755);
+  fakeCli(bin, 'cedarloom', `if (process.argv[2] === 'config') process.exit(1); console.log('{"version":"1.0.0","features":{}}');`);
   const ticket = file({ labels: [] });
   const check = run(['ready-check', body('elevated'), '--ticket', ticket], { pathEnv: bin });
   assert.equal(check.status, 0);

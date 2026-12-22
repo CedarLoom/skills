@@ -47,5 +47,8 @@
     "@cedarloom/cli": "0.59.0",
     "@types/node": "22.20.8",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "cross-spawn": "8.0.0"
   }
 }
