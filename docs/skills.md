@@ -16,6 +16,7 @@ Every skill runs standalone with Node.js built-ins and zero external runtime dep
 | `restructure` | Restructures a codebase to a layered target: maps modules and import cycles, writes the target layout, files the work as refined issues in build order and builds them as reviewable pull requests, moves before behavior changes. |
 | `revive` | Checks whether an old pull request or branch is still needed and gives one verdict with evidence: update, rework or close. An update brings in the default branch in a separate worktree and pushes to that branch alone; rework and close change nothing. Only you start it, and it never merges or closes. |
 | `second-opinion` | Asks models of several vendors the same question through their agent CLIs (Claude Code, Codex, Antigravity, OpenCode), read-only and side by side, and compares the answers: verdict, agreement, differences and what stays open. It sends the question and copies of the files you name to those vendors. Only you start it. |
+| `catch-up` | Says in a few lines what the current chat or worker is for, where it stands and whether it is still needed, after checking the branch, pull requests and issues. Only you start it, and it changes none of your work. |
 
 ## Use
 
