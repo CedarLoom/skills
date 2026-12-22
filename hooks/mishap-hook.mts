@@ -1,11 +1,12 @@
 // Slim mishap-only SessionStart hook: injects one line telling the session when and how to record a mishap.
 // Usage: node mishap-hook.mts [--agent claude|codex|antigravity] | --help
 // Never writes sessions.jsonl or creates state folders; exits silently when disabled.
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMain } from '../lib/help.mts';
 
 const AGENTS = ['claude', 'codex', 'antigravity'] as const;
 type HookAgent = (typeof AGENTS)[number];
@@ -15,7 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Returns true only when explicitly disabled via env or user cedarloom.json monitor.mishaps === false.
-export function mishapsDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
+function mishapsDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env['CEDARLOOM_MISHAPS'] === '0') return true;
   const xdgConfig = env['XDG_CONFIG_HOME'];
   const configBase = xdgConfig && isAbsolute(xdgConfig) ? xdgConfig : join(env['HOME'] || homedir(), '.config');
@@ -38,12 +39,12 @@ export function mishapsDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
   }
 }
 
-export function mishapGuidance(scriptPath: string = fileURLToPath(new URL('../skills/kaizen/scripts/mishap.mts', import.meta.url))): string {
+function mishapGuidance(scriptPath: string = fileURLToPath(new URL('../skills/kaizen/scripts/mishap.mts', import.meta.url))): string {
   const command = `node ${JSON.stringify(scriptPath)}`;
   return `Mishap log: record a failure, a correction from the user, a rule or guard that blocked legitimate work, or waste over about 10 extra tool calls, 15 minutes or 50k tokens, with \`${command} add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text>\`. Run \`${command} list\` to reuse a known slug, or \`--help\` for the rules.`;
 }
 
-export function formatHookOutput(
+function formatHookOutput(
   agent: HookAgent,
   stdinText: string,
   line: string = mishapGuidance(),
@@ -73,16 +74,7 @@ export function formatHookOutput(
   });
 }
 
-const isMain = (): boolean => {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-};
-
-if (isMain()) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv[0] === '--help') {
     process.stdout.write(

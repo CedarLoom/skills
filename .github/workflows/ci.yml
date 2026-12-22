@@ -64,31 +64,31 @@ jobs:
         run: node --test test/*.test.mjs
       # None depends on the Node.js version: the newest leg runs them, every leg runs the unit tests.
       # mirror.gcr.io avoids Docker Hub rate limits; the image trusts git only at /data.
-      - if: ${{ matrix.node == '26.13.0' }}
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
         name: REUSE
         run: docker run --rm -v "$PWD":/data:ro -w /data mirror.gcr.io/fsfe/reuse@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 lint # 6.3.0
-      - if: ${{ matrix.node == '26.13.0' }}
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
         name: Core checks and import boundary
         run: |
           node .github/scripts/check.mjs --only core
-          node .github/scripts/check.mjs --imports
-      - if: ${{ matrix.node == '26.13.0' }}
+          node .github/scripts/check.mjs --only imports
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
         name: Install Claude Code
         working-directory: .github/claude-code
         # No install scripts: put the runner platform binary directory on PATH directly.
         run: npm ci --ignore-scripts --no-audit --no-fund && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
-      - if: ${{ matrix.node == '26.13.0' }}
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
         name: Validate plugins, schemas and marketplaces
         run: |
           claude plugin validate .
           node .github/scripts/check.mjs --only manifests
-      - if: ${{ matrix.node == '26.13.0' }}
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
         name: Validation fixtures
         run: node --test .github/scripts/plugin-validate.test.mjs
-      - if: ${{ matrix.node == '26.13.0' }}
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
         name: Install the plugin into an empty config
         run: node --test .github/scripts/plugin-install.test.mjs
-      - if: ${{ matrix.node == '26.13.0' }}
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
         name: Pack dry-run and tarball smoke test
         run: |
           npm pack --dry-run

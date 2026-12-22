@@ -6,15 +6,13 @@
 // Each check prints ok, change (a suggestion, with its reason), note (worth a look, nothing required) or unread (the login cannot read it: never counted as ok).
 // Exit 0 when the read ran, whatever it found; 1 when gh is missing or the target cannot be read; 2 on a usage error.
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { executable } from './lib/git.mts';
-import { help } from './lib/help.mts';
+import { help, isMain } from './lib/help.mts';
 
-export type Status = 'ok' | 'change' | 'note' | 'unread';
-export interface Finding { readonly target: string; readonly check: string; readonly status: Status; readonly text: string }
-export interface Reply { readonly status: number; readonly body: unknown }
-export type Read = (path: string) => Reply;
+type Status = 'ok' | 'change' | 'note' | 'unread';
+interface Finding { readonly target: string; readonly check: string; readonly status: Status; readonly text: string }
+interface Reply { readonly status: number; readonly body: unknown }
+type Read = (path: string) => Reply;
 
 type Json = Record<string, unknown>;
 const isJson = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -37,7 +35,7 @@ const RELEASE_ACTION = /release-please-action|changesets\/action/;
 const PAGE = 100;
 
 // Every item of a paged list, or the first reply that failed. `pick` takes the list out of a page's body.
-export function readAll(read: Read, path: string, pick: (body: unknown) => unknown = (body) => body): { items: Json[] } | { failed: Reply } {
+function readAll(read: Read, path: string, pick: (body: unknown) => unknown = (body) => body): { items: Json[] } | { failed: Reply } {
   const items: Json[] = [];
   for (let page = 1; ; page++) {
     const reply = read(`${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`);
@@ -253,7 +251,7 @@ export function auditOwner(owner: string, read: Read): Finding[] {
   return out;
 }
 
-export function format(findings: readonly Finding[]): string {
+function format(findings: readonly Finding[]): string {
   const lines: string[] = [];
   let target = '';
   for (const f of findings) {
@@ -277,11 +275,7 @@ function ghReader(gh: string): Read {
   };
 }
 
-const isMain = (): boolean => {
-  try { return Boolean(process.argv[1]) && realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
-};
-
-if (isMain()) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   if (help(import.meta.url, args)) process.exit(0);
   const json = args.includes('--json');

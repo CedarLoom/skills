@@ -59,7 +59,7 @@ export function gitEnv(env: NodeJS.ProcessEnv = process.env): Record<string, str
 // Disable repository-configured fsmonitor daemons; kill hung git calls with SIGKILL after timeout.
 export const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'] as const;
 
-export interface GitOptions {
+interface GitOptions {
   readonly env: Record<string, string | undefined>;
   readonly windowsHide: true;
   readonly timeout: number;

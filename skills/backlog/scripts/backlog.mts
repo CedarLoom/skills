@@ -3,41 +3,36 @@
 //        node backlog.mts apply --plan <file> [--tracker gh|glab|tea|fj|az|acli|pasted] [--apply]
 //        node backlog.mts panel <verdict file> <verdict file>...
 //        node backlog.mts spec <reply file>
-//        node backlog.mts ready-check <body file> [--json] [--max-words <n>]
+//        node backlog.mts ready-check <body file> [--json]
 //        node backlog.mts mode [--json]
 //        node backlog.mts --help
 // Exit 0 ok, 1 refused, incomplete fetch, rate limit, skipped/failed apply, spec rewrite or failed ready-check, 2 bad input, 3 unexpected failure.
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { detectCedarLoom } from './lib/detect.mts';
-import type { CedarLoomCapabilities } from './lib/detect.mts';
+import { detectMode } from './lib/detect.mts';
 import { executable, gitArgs, gitOptions } from './lib/git.mts';
-import { help } from './lib/help.mts';
+import { help, isMain } from './lib/help.mts';
 import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
-import { BadInput, readyCheck } from './lib/ready-check.mts';
+import { BadInput, printable, readRegularFile, readyCommand, shown } from './lib/ready-check.mts';
 
-export { BadInput, DEFAULT_MAX_WORDS, RISK_LEVELS, VALID_SIZES, readyCheck } from './lib/ready-check.mts';
-export type { ReadyCheckOptions, ReadyCheckResult, RiskLevel } from './lib/ready-check.mts';
+const TRACKERS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli', 'pasted'] as const;
+const STATES = ['open', 'closed', 'all'] as const;
+const KINDS = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'] as const;
+const REASONS = ['completed', 'not planned', 'duplicate'] as const;
+const STATUSES = ['not implemented', 'partial', 'on default branch', 'released', 'implemented differently', 'obsolete', 'cannot reproduce', 'unknown'] as const;
+const CRITERIA = ['goal', 'checks', 'scope', 'context'] as const;
+const DEFAULT_DEFER_LABEL = 'deferred';
 
-export const TRACKERS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli', 'pasted'] as const;
-export const STATES = ['open', 'closed', 'all'] as const;
-export const KINDS = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'] as const;
-export const REASONS = ['completed', 'not planned', 'duplicate'] as const;
-export const STATUSES = ['not implemented', 'partial', 'on default branch', 'released', 'implemented differently', 'obsolete', 'cannot reproduce', 'unknown'] as const;
-export const CRITERIA = ['goal', 'checks', 'scope', 'context'] as const;
-export const DEFAULT_DEFER_LABEL = 'deferred';
+type TrackerKind = (typeof TRACKERS)[number];
+type IssueStateFilter = (typeof STATES)[number];
+type ActionKind = (typeof KINDS)[number];
+type CloseReason = (typeof REASONS)[number];
 
-export type TrackerKind = (typeof TRACKERS)[number];
-export type IssueStateFilter = (typeof STATES)[number];
-export type ActionKind = (typeof KINDS)[number];
-export type CloseReason = (typeof REASONS)[number];
+type ToolRunner = (program: string, args: readonly string[], input?: string) => string;
 
-export type ToolRunner = (program: string, args: readonly string[], input?: string) => string;
-
-export interface Action {
+interface Action {
   readonly id: string;
   readonly issue: number;
   readonly kind: ActionKind;
@@ -56,14 +51,14 @@ export interface Action {
   readonly unblock?: boolean | undefined;
 }
 
-export interface Plan {
+interface Plan {
   readonly id: string;
   readonly repo: string;
   readonly tracker?: TrackerKind | undefined;
   readonly actions: readonly Action[];
 }
 
-export interface LogEntry {
+interface LogEntry {
   readonly plan: string;
   readonly repo: string;
   readonly action: string;
@@ -75,14 +70,14 @@ export interface LogEntry {
   readonly at: string;
 }
 
-export interface IssueComment {
+interface IssueComment {
   readonly author: { readonly login: string } | null;
   readonly body: string | null;
   readonly createdAt?: string | undefined;
   readonly url?: string | undefined;
 }
 
-export interface NormalizedIssue {
+interface NormalizedIssue {
   readonly number: number;
   readonly key?: string | undefined;
   readonly title: string | null;
@@ -102,12 +97,12 @@ export interface NormalizedIssue {
   readonly [key: string]: unknown;
 }
 
-export interface InventoryFailure {
+interface InventoryFailure {
   readonly at: string;
   readonly error: string;
 }
 
-export interface InventoryResult {
+interface InventoryResult {
   readonly repo: string;
   readonly tracker: TrackerKind;
   readonly state: IssueStateFilter;
@@ -118,7 +113,7 @@ export interface InventoryResult {
   readonly failures: InventoryFailure[];
 }
 
-export interface PreviewAction {
+interface PreviewAction {
   readonly id: string;
   readonly issue: number;
   readonly status: 'would run' | 'not approved' | 'done before';
@@ -131,19 +126,13 @@ export interface PreviewAction {
   readonly unsupported?: string | undefined;
 }
 
-export interface ApplyResult {
+interface ApplyResult {
   readonly done: string[];
   readonly skipped: { readonly id: string; readonly why?: string | undefined }[];
   readonly failed: { readonly id: string; readonly why?: string | undefined }[];
   readonly notApproved: string[];
   readonly remaining: string[];
   readonly stopped: string | null;
-}
-
-export interface ModeResult {
-  readonly mode: 'standalone' | 'cedarloom';
-  readonly cedarloom: CedarLoomCapabilities | null;
-  readonly trackers: Record<Exclude<TrackerKind, 'pasted'>, string | null>;
 }
 
 interface IssueView {
@@ -158,8 +147,7 @@ interface IssueView {
   readonly blockedBy?: readonly string[] | undefined;
 }
 
-export { Refused };
-export class RateLimited extends Error {}
+class RateLimited extends Error {}
 
 const BASE = '.cedarloom/backlog';
 const APPLIES = 'plan-and-apply';
@@ -193,16 +181,10 @@ const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $a
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const same = (x: string, y: string): boolean => x.toLowerCase() === y.toLowerCase();
 const trimmed = (s: string): string => s.replace(/\r\n/g, '\n').trimEnd();
-const shown = (value: string): string => (value.trim().split('\n')[0] ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '?');
 const firstLine = (e: unknown): string => {
   const x = e as { stderr?: unknown; message?: unknown };
   return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';
 };
-
-// Issue text reaches the terminal: JSON escapes C0 controls, this escapes DEL, C1 controls and bidi marks.
-export function printable(value: unknown): string {
-  return JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-}
 
 function shellQuote(arg: string): string {
   return /^[\w:./=@+-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
@@ -217,7 +199,7 @@ function deferLabelOf(a: Action): string {
 }
 
 // Validate and infer tracker from target string when --tracker is not given.
-export function inferTracker(target: string, hint?: TrackerKind): TrackerKind {
+function inferTracker(target: string, hint?: TrackerKind): TrackerKind {
   if (hint !== undefined) {
     if (!(TRACKERS as readonly string[]).includes(hint)) {
       throw new BadInput(`unknown tracker ${shown(hint)}: expected one of ${TRACKERS.join(', ')}`);
@@ -229,7 +211,7 @@ export function inferTracker(target: string, hint?: TrackerKind): TrackerKind {
   return 'gh';
 }
 
-export function validateTarget(raw: string, tracker: TrackerKind): string {
+function validateTarget(raw: string, tracker: TrackerKind): string {
   const target = raw.trim();
   if (!target || target.startsWith('-') || CONTROL_CHARS.test(target)) {
     throw new BadInput(`invalid target: ${shown(target || '(empty)')}`);
@@ -269,7 +251,7 @@ export function validateTarget(raw: string, tracker: TrackerKind): string {
 }
 
 // Run a tracker CLI binary from an absolute PATH entry without a shell.
-export function realRunner(program: string, args: readonly string[], input?: string): string {
+function realRunner(program: string, args: readonly string[], input?: string): string {
   const bin = executable(program);
   if (!bin) throw new Error(`${program} is not on PATH`);
   return execFileSync(bin, [...args], {
@@ -386,6 +368,11 @@ function normalizeState(raw: unknown): 'OPEN' | 'CLOSED' {
 }
 
 function extractNumber(raw: Record<string, unknown>, fallbackIndex?: number): { number: number; key?: string } {
+  // A Jira record also holds an internal `id`: its key names the issue.
+  if (typeof raw['key'] === 'string') {
+    const m = JIRA_KEY.exec(raw['key']);
+    if (m?.[2]) return { number: Number(m[2]), key: raw['key'] };
+  }
   for (const field of ['number', 'iid', 'index', 'id']) {
     const val = raw[field];
     if (typeof val === 'number' && Number.isSafeInteger(val) && val >= 1) {
@@ -401,16 +388,12 @@ function extractNumber(raw: Record<string, unknown>, fallbackIndex?: number): { 
       throw new BadInput(`issue id ${shown(val)} exceeds safe integer range`);
     }
   }
-  if (typeof raw['key'] === 'string') {
-    const m = JIRA_KEY.exec(raw['key']);
-    if (m?.[2]) return { number: Number(m[2]), key: raw['key'] };
-  }
   if (fallbackIndex !== undefined && fallbackIndex >= 1) return { number: fallbackIndex };
   throw new BadInput('issue record lacks a positive integer number, iid, id or KEY-n key');
 }
 
 // Normalize a raw tracker or pasted issue object into the ledger's canonical issue shape.
-export function normalizeIssue(raw: Record<string, unknown>, fallbackIndex?: number): NormalizedIssue {
+function normalizeIssue(raw: Record<string, unknown>, fallbackIndex?: number): NormalizedIssue {
   const fields = isObject(raw['fields']) ? raw['fields'] : null;
   const { number, key } = extractNumber(raw, fallbackIndex);
   const titleVal = raw['title'] ?? fields?.['System.Title'] ?? fields?.['summary'];
@@ -1675,49 +1658,10 @@ export function specCheck(reply: unknown): { rewrite: boolean; low: string[]; co
   return { rewrite: low.length > 0 || confidence < 70, low, confidence };
 }
 
-// Detect whether CedarLoom is active and which standalone tracker CLIs are on PATH.
-export function detectMode(options: { readonly pathEnv?: string | undefined; readonly cwd?: string | undefined; readonly env?: NodeJS.ProcessEnv | undefined } = {}): ModeResult {
-  const pathEnv = options.pathEnv ?? (options.env !== undefined ? (options.env['PATH'] ?? '') : process.env['PATH']);
-  const cedarloom = detectCedarLoom({
-    pathEnv,
-    ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-    ...(options.env !== undefined ? { env: options.env } : {}),
-  });
-  return {
-    mode: cedarloom ? 'cedarloom' : 'standalone',
-    cedarloom,
-    trackers: {
-      gh: executable('gh', pathEnv) ?? null,
-      glab: executable('glab', pathEnv) ?? null,
-      tea: executable('tea', pathEnv) ?? null,
-      fj: executable('fj', pathEnv) ?? null,
-      az: executable('az', pathEnv) ?? null,
-      acli: executable('acli', pathEnv) ?? null,
-    },
-  };
-}
-
 // --- Local ledger hygiene ---
 
 const git = (root: string, ...args: string[]): string =>
   execFileSync(...gitArgs(root, args), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-
-function readRegularFile(path: string): string {
-  if (path === '-') return readFileSync(0, 'utf8');
-  let fd: number;
-  try {
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new BadInput(`file not found: ${path}`);
-    throw e;
-  }
-  try {
-    if (!fstatSync(fd).isFile()) throw new BadInput(`${path}: not a regular file`);
-    return readFileSync(fd, 'utf8');
-  } finally {
-    closeSync(fd);
-  }
-}
 
 function readRegularNoFollow(path: string): string | null {
   let fd: number;
@@ -1738,9 +1682,9 @@ function readRegularNoFollow(path: string): string | null {
 }
 
 // Local ledger folder: refuse links, tracked files or .gitignore rules that unignore it; ensure info/exclude covers it.
-export function ledgerDir(root: string): string {
+function ledgerDir(root: string): string {
   const paths = [
-    'inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json', 'verdicts-probe.json',
+    'inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json',
     `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`,
   ].map((name) => `${BASE}/${name}`);
   return prepareLocalFolder(root, BASE, { paths }).dir;
@@ -1800,7 +1744,7 @@ function ghWriters(repo: string, run: ToolRunner): (login: string) => boolean {
 }
 
 function runCli(argv: readonly string[], cwd: string, print: (s: string) => void): number {
-  const usage = 'usage: node backlog.mts fetch <repo-or-target> [--tracker gh|glab|tea|fj|az|acli|pasted] [--state open|closed|all] [--from <file>] [--trusted-only] | apply --plan <file> [--tracker <name>] [--apply] | panel <verdict file> <verdict file>... | spec <reply file> | ready-check <body file> [--json] [--max-words <n>] | mode [--json]';
+  const usage = 'usage: node backlog.mts fetch <repo-or-target> [--tracker gh|glab|tea|fj|az|acli|pasted] [--state open|closed|all] [--from <file>] [--trusted-only] | apply --plan <file> [--tracker <name>] [--apply] | panel <verdict file> <verdict file>... | spec <reply file> | ready-check <body file> [--json] | mode [--json]';
   let parsed;
   try {
     parsed = parseArgs({
@@ -1815,7 +1759,6 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
         apply: { type: 'boolean' },
         'trusted-only': { type: 'boolean' },
         json: { type: 'boolean' },
-        'max-words': { type: 'string' },
       },
     });
   } catch (e) {
@@ -1834,7 +1777,7 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
     }
   };
 
-  if (command === 'mode' && rest.length === 0 && !values.state && !values.tracker && !values.from && !values.plan && !values.apply && !values['trusted-only'] && !values['max-words']) {
+  if (command === 'mode' && rest.length === 0 && !values.state && !values.tracker && !values.from && !values.plan && !values.apply && !values['trusted-only']) {
     const result = detectMode({ cwd });
     if (values.json) {
       print(printable(result));
@@ -1847,26 +1790,10 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
   }
 
   if (command === 'ready-check' && rest.length === 1 && !values.state && !values.tracker && !values.from && !values.plan && !values.apply && !values['trusted-only']) {
-    let maxWords: number | undefined;
-    if (values['max-words'] !== undefined) {
-      if (!/^[1-9]\d*$/.test(values['max-words'])) throw new BadInput(`--max-words must be a positive integer, got ${shown(values['max-words'])}`);
-      maxWords = Number(values['max-words']);
-    }
-    const body = readRegularFile(rest[0] ?? '');
-    const result = readyCheck(body, { maxWords });
-    if (values.json) {
-      print(printable(result));
-    } else {
-      for (const line of result.problems) console.error(line);
-      for (const line of result.warnings) console.error(`warning: ${line}`);
-      if (result.ok) {
-        print(`ready-check passed (${result.wordCount}/${result.maxWords} words, ${result.doneCount} done items, size ${result.size ?? '?'})`);
-      }
-    }
-    return result.ok ? 0 : 1;
+    return readyCommand(rest[0] ?? '', values.json === true, print);
   }
 
-  if (command === 'fetch' && rest.length === 1 && !values.plan && !values.apply && !values.json && !values['max-words']) {
+  if (command === 'fetch' && rest.length === 1 && !values.plan && !values.apply && !values.json) {
     const rawState = values.state ?? 'open';
     if (!(STATES as readonly string[]).includes(rawState)) throw new BadInput(`--state must be one of ${STATES.join(', ')}`);
     const state = rawState as IssueStateFilter;
@@ -1910,7 +1837,7 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
     return inventory.complete ? 0 : 1;
   }
 
-  if (command === 'apply' && rest.length === 0 && values.plan && !values.state && !values.from && !values['trusted-only'] && !values.json && !values['max-words']) {
+  if (command === 'apply' && rest.length === 0 && values.plan && !values.state && !values.from && !values['trusted-only'] && !values.json) {
     const plan = parsePlan(jsonFile(values.plan), trackerHint);
     const dir = ledgerDir(git(cwd, 'rev-parse', '--show-toplevel'));
     const log = readLog(dir);
@@ -1933,7 +1860,7 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
     return result.failed.length || result.skipped.length || result.remaining.length ? 1 : 0;
   }
 
-  const bare = !values.state && !values.tracker && !values.from && !values.plan && !values.apply && !values['trusted-only'] && !values.json && !values['max-words'];
+  const bare = !values.state && !values.tracker && !values.from && !values.plan && !values.apply && !values['trusted-only'] && !values.json;
   if (command === 'panel' && bare) {
     print(printable(panel(rest.map(jsonFile))));
     return 0;
@@ -1947,15 +1874,7 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
   throw new BadInput(usage);
 }
 
-function isMain(): boolean {
-  try {
-    return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {

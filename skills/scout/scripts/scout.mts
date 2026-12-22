@@ -3,20 +3,19 @@
 // Usage, from a clone of the repository or one of its worktrees: node scout.mts
 // Exit 0 ok, 1 refused (a bare clone, a link, tracked files, a folder git does not ignore), 2 a bad line in sources.md, 3 any other failure.
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { gitArgs, gitOptions } from './lib/git.mts';
-import { help } from './lib/help.mts';
+import { help, isMain } from './lib/help.mts';
 import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
 
 export { Refused };
 export class BadInput extends Error {}
 
-export type Source = { id: string; required: boolean; name: string } & ({ releases: string } | { repo: string; file: string } | { url: string });
-export type Sources = { sources: Source[]; watch: string[]; skipped: string[] };
-export type Item = { kind: 'dependency' | 'action' | 'image' | 'program'; name: string; file: string };
+type Source = { id: string; required: boolean; name: string } & ({ releases: string } | { repo: string; file: string } | { url: string });
+type Sources = { sources: Source[]; watch: string[]; skipped: string[] };
+type Item = { kind: 'dependency' | 'action' | 'image' | 'program'; name: string; file: string };
 
 const BASE = '.cedarloom/scout';
 const ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -195,7 +194,7 @@ function covers(sources: Source[]): (name: string) => boolean {
 }
 
 // Each item the checkout builds on that no source covers and the owner did not skip, once, with the first file that names it.
-export function missing(checkout: string, files: string[], { sources, skipped }: Sources): Item[] {
+function missing(checkout: string, files: string[], { sources, skipped }: Sources): Item[] {
   const covered = covers(sources);
   const skip = new Set(skipped.map((s) => s.toLowerCase()));
   const seen = new Set<string>();
@@ -257,16 +256,7 @@ export function run(cwd: string): string {
   return JSON.stringify({ folder, ...parsed, missing: missing(checkout, git(checkout, 'ls-files', '-z').split('\0').filter(Boolean), parsed) }, null, 2);
 }
 
-function isMain(): boolean {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     console.log(run(process.cwd()));
   } catch (e) {

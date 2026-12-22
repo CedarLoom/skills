@@ -170,7 +170,7 @@ export function validateCodexMarketplace(data, root, rel = '.agents/plugins/mark
   return errors;
 }
 
-export function validateCopilotMarketplace(data, root, expectedVersion, rel = '.github/plugin/marketplace.json') {
+function validateCopilotMarketplace(data, root, expectedVersion, rel = '.github/plugin/marketplace.json') {
   const errors = [];
   if (!isRecord(data)) return [`${rel}: root must be an object`];
   if (typeof data.name !== 'string' || !data.name.trim()) errors.push(`${rel}: name is required`);
@@ -206,7 +206,7 @@ export function validateCopilotMarketplace(data, root, expectedVersion, rel = '.
   return errors;
 }
 
-export function validateClaudeMarketplace(data, root, expectedVersion, rel = '.claude-plugin/marketplace.json') {
+function validateClaudeMarketplace(data, root, expectedVersion, rel = '.claude-plugin/marketplace.json') {
   const errors = [];
   if (!isRecord(data)) return [`${rel}: root must be an object`];
   if (typeof data.name !== 'string' || !data.name.trim()) errors.push(`${rel}: name is required`);
@@ -250,7 +250,7 @@ export function validateClaudeMarketplace(data, root, expectedVersion, rel = '.c
 }
 
 // Every skill is a real folder: Codex skips symlinks when it copies a plugin into its cache.
-export function validateSkillDirs(root) {
+function validateSkillDirs(root) {
   const errors = [];
   const skillsDir = join(root, 'skills');
   let entries;

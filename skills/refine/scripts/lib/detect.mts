@@ -4,12 +4,12 @@
 import { spawnSync } from 'node:child_process';
 import { executable } from './git.mts';
 
-export interface CedarLoomProviders {
+interface CedarLoomProviders {
   readonly issues?: string;
   readonly [key: string]: unknown;
 }
 
-export interface CedarLoomCapabilities {
+interface CedarLoomCapabilities {
   readonly version: string;
   /** The names of the feature switches that are on. */
   readonly features: readonly string[];
@@ -18,7 +18,7 @@ export interface CedarLoomCapabilities {
   readonly [key: string]: unknown;
 }
 
-export interface DetectOptions {
+interface DetectOptions {
   readonly pathEnv?: string | undefined;
   readonly cwd?: string | undefined;
   readonly timeoutMs?: number | undefined;
@@ -75,6 +75,25 @@ function parseCapabilities(stdout: string): Parsed {
   base['providers'] = rawProviders ?? {};
   if (rawSkills !== undefined) base['skills'] = rawSkills;
   return { capabilities: base as CedarLoomCapabilities };
+}
+
+const TRACKER_CLIS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli'] as const;
+
+interface ModeResult {
+  readonly mode: 'standalone' | 'cedarloom';
+  readonly cedarloom: CedarLoomCapabilities | null;
+  readonly trackers: Record<(typeof TRACKER_CLIS)[number], string | null>;
+}
+
+// Whether CedarLoom is active and which standalone tracker CLIs are on PATH.
+export function detectMode(options: DetectOptions = {}): ModeResult {
+  const pathEnv = options.pathEnv ?? (options.env !== undefined ? (options.env['PATH'] ?? '') : process.env['PATH']);
+  const cedarloom = detectCedarLoom({ ...options, pathEnv });
+  return {
+    mode: cedarloom ? 'cedarloom' : 'standalone',
+    cedarloom,
+    trackers: Object.fromEntries(TRACKER_CLIS.map((name) => [name, executable(name, pathEnv) ?? null])) as ModeResult['trackers'],
+  };
 }
 
 // Locate the `cedarloom` executable in absolute directories of PATH.

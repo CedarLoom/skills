@@ -6,9 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { gitArgs, gitOptions } from './lib/git.mts';
-import { help } from './lib/help.mts';
+import { help, isMain } from './lib/help.mts';
 import { Refused, prepareLocalFolder, refuseSharedFolder } from './lib/local-folder.mts';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
@@ -332,7 +331,7 @@ export function writeBase(root: string, input: unknown, now: Date) {
   return out;
 }
 
-export function run(argv: string[], { cwd, stdin, now, print }: { cwd: string; stdin: () => string; now: Date; print: (text: string) => void }): void {
+function run(argv: string[], { cwd, stdin, now, print }: { cwd: string; stdin: () => string; now: Date; print: (text: string) => void }): void {
   const [command, ...rest] = argv;
   if (rest.length || command === undefined || !['read', 'write'].includes(command)) throw new BadInput('usage: node knowledge.mts read | node knowledge.mts write < entries.json');
   const root = git(cwd, 'rev-parse', '--show-toplevel');
@@ -342,16 +341,7 @@ export function run(argv: string[], { cwd, stdin, now, print }: { cwd: string; s
   print(JSON.stringify(writeBase(root, input, now), null, 2));
 }
 
-function isMain(): boolean {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     run(process.argv.slice(2), { cwd: process.cwd(), stdin: () => readFileSync(0, 'utf8'), now: new Date(), print: console.log });
   } catch (e) {

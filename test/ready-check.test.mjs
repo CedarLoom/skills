@@ -5,9 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BadInput as LibBadInput, readyCheck as libReadyCheck } from '../lib/ready-check.mts';
-import { BadInput as BacklogBadInput, readyCheck as backlogReadyCheck } from '../skills/backlog/scripts/backlog.mts';
-import { BadInput as RefineBadInput, readyCheck as refineReadyCheck } from '../skills/refine/scripts/refine.mts';
+import { readyCheck } from '../lib/ready-check.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BACKLOG_SCRIPT = join(ROOT, 'skills/backlog/scripts/backlog.mts');
@@ -17,7 +15,7 @@ const VALID_SPEC = [
   '**Goal:** Unify ready-check across backlog and refine.',
   '',
   '**Done when:**',
-  '- Shared helper passes import checks. Check: `node .github/scripts/check.mjs --imports`',
+  '- Shared helper passes import checks. Check: `node .github/scripts/check.mjs --only imports`',
   '- Both commands pass unit tests. Check: `node --test test/*.test.mjs`',
   '',
   '**Risk:** elevated (shared validator)',
@@ -68,7 +66,7 @@ function runCli(scriptPath, args, cwd) {
   });
 }
 
-test('lib, backlog and refine readyCheck return the same verdict across valid, invalid and drifted bare-number cases', () => {
+test('readyCheck gives the same verdict across valid, invalid and drifted bare-number cases', () => {
   const cases = [
     {
       name: 'valid inline M spec',
@@ -139,6 +137,7 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
         '**Risk:** routine',
         '**Size:** S',
         '**Starts after:** 2026-12-16T12:00Z, CedarLoom/skills#8',
+        '<!-- cedarloom: agent -->',
       ].join('\n'),
       ok: true,
       size: 'S',
@@ -150,7 +149,7 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       name: 'dirty hygiene and bare issue number fail',
       body: [
         '**Goal:** Fix #12 \u2014 should we change the API?',
-        '<!-- leftover -->',
+        '<!-- leftover',
         '**Done when:**',
         '- Works. Check: `npm test`',
         '**Risk:** routine',
@@ -163,7 +162,7 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       problems: [
         'starts after: not-a-date, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
         'open question (decide it before ready): "**Goal:** Fix #12 \u2014 should we change the..."',
-        'an HTML comment (<!--) left outside code: fill or delete the template guidance',
+        'an unclosed HTML comment (<!--) hides the text after it: close it or delete it',
         'body: an em dash (use a comma, colon, parentheses or two sentences)',
         'body: #12 names no repository (write owner/repo#number or a URL)',
       ],
@@ -190,24 +189,34 @@ test('lib, backlog and refine readyCheck return the same verdict across valid, i
       ],
       warnings: [],
     },
+    {
+      name: 'Starts after takes an underscore owner and refuses a .git repository or a .. segment',
+      body: [
+        '**Goal:** Order the work.',
+        '**Done when:**',
+        '- Passes check. Check: `node --test`',
+        '**Risk:** routine',
+        '**Size:** S',
+        '**Starts after:** _owner/repo#1, owner/repo.git#2, owner/../repo#3',
+      ].join('\n'),
+      ok: false,
+      size: 'S',
+      doneCount: 1,
+      problems: [
+        'starts after: owner/repo.git#2, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+        'starts after: owner/../repo#3, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+      ],
+      warnings: [],
+    },
   ];
 
-  const runners = [
-    ['lib', libReadyCheck, LibBadInput],
-    ['backlog', backlogReadyCheck, BacklogBadInput],
-    ['refine', refineReadyCheck, RefineBadInput],
-  ];
-
-  for (const [label, check, BadInputClass] of runners) {
-    for (const c of cases) {
-      const res = check(c.body);
-      assert.equal(res.ok, c.ok, `${label}: ${c.name} ok`);
-      assert.equal(res.size, c.size, `${label}: ${c.name} size`);
-      assert.equal(res.doneCount, c.doneCount, `${label}: ${c.name} doneCount`);
-      assert.deepEqual(res.problems, c.problems, `${label}: ${c.name} problems`);
-      assert.deepEqual(res.warnings, c.warnings, `${label}: ${c.name} warnings`);
-    }
-    assert.throws(() => check(VALID_SPEC, { maxWords: 0 }), BadInputClass, `${label}: maxWords 0`);
+  for (const c of cases) {
+    const res = readyCheck(c.body);
+    assert.equal(res.ok, c.ok, `${c.name} ok`);
+    assert.equal(res.size, c.size, `${c.name} size`);
+    assert.equal(res.doneCount, c.doneCount, `${c.name} doneCount`);
+    assert.deepEqual(res.problems, c.problems, `${c.name} problems`);
+    assert.deepEqual(res.warnings, c.warnings, `${c.name} warnings`);
   }
 });
 
@@ -245,8 +254,6 @@ test('backlog and refine ready-check CLI commands give identical verdicts and ex
       assert.equal(parsedAdj.ok, false, `${name} adjacent hash ok`);
       assert.deepEqual(parsedAdj.problems, ['body: /34#56 names no repository (write owner/repo#number or a URL)']);
 
-      const overflowMax = runCli(script, ['ready-check', validFile, '--max-words', '9'.repeat(400)], dir);
-      assert.equal(overflowMax.status, 2, `${name} overflow --max-words exit`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

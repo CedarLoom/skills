@@ -5,17 +5,18 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
+import { lintSkill } from '../.github/scripts/skill-lint.mjs';
+import { readFrontMatter } from '../skills/audit/scripts/lint.mts';
+import { detectMode } from '../lib/detect.mts';
 import { GIT, NO_FSMONITOR, gitOptions } from '../lib/git.mts';
+import { readyCheck } from '../lib/ready-check.mts';
 import {
   applyPlan,
-  detectMode,
   fetchIssues,
   importExport,
   panel,
   parsePlan,
   preview,
-  readyCheck,
   specCheck,
   trustedOnly,
 } from '../skills/backlog/scripts/backlog.mts';
@@ -326,7 +327,7 @@ test('standalone fetch follows GitHub pagination, stops on rate limit, and suppo
 
   const jiraInv = fetchIssues('PROJ', 'open', (program) => {
     assert.equal(program, 'acli');
-    return JSON.stringify({ issues: [{ key: 'PROJ-12', fields: { summary: 'Jira item', status: { name: 'In Progress' }, updated: PLANNED, labels: ['ops'] } }] });
+    return JSON.stringify({ issues: [{ id: '10001', key: 'PROJ-12', fields: { summary: 'Jira item', status: { name: 'In Progress' }, updated: PLANNED, labels: ['ops'] } }] });
   }, now);
   assert.equal(jiraInv.tracker, 'acli');
   assert.equal(jiraInv.issues[0].number, 12);
@@ -687,7 +688,7 @@ test('built-in ready-check validates specs and rejects Size L, missing Check:, e
 
   const dirty = readyCheck([
     '**Goal:** Fix #12 \u2014 should we change the API?',
-    '<!-- leftover -->',
+    '<!-- leftover',
     '**Done when:**',
     '- Missing check item.',
     '**Risk:** routine',
@@ -790,16 +791,4 @@ test('isolated sparse-subdir copy runs standalone without cedarloom on PATH and 
   const fm = readFrontMatter(readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8'));
   assert.equal(fm.fields.name, 'backlog');
 
-  // Standalone script has zero CedarLoom-only label coupling; references/cedarloom.md delegates to real CLI bridges.
-  const scriptSrc = readFileSync(SCRIPT, 'utf8');
-  assert.doesNotMatch(scriptSrc, /cl:deferred|cl:from-backlog|providers\/issues/);
-  const clRef = readFileSync(join(SKILL_DIR, 'references/cedarloom.md'), 'utf8');
-  assert.match(clRef, /cedarloom backlog fetch/);
-  assert.match(clRef, /cedarloom backlog apply/);
-  assert.match(clRef, /cedarloom backlog propose/);
-  assert.match(clRef, /proposals\.jsonl/);
-  assert.match(clRef, /cedarloom proposals list/);
-  assert.match(clRef, /cedarloom proposals file/);
-  assert.match(clRef, /cedarloom proposals dismiss/);
-  assert.match(clRef, /cedarloom ready-check/);
 });

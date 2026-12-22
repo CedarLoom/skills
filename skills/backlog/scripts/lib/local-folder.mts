@@ -7,12 +7,12 @@ import { GIT, gitArgs, gitOptions, trackedAt } from './git.mts';
 
 export class Refused extends Error {}
 
-export interface LocalFolderOptions {
+interface LocalFolderOptions {
   readonly paths?: readonly string[] | undefined;
   readonly gitBin?: string | null | undefined;
 }
 
-export interface LocalFolderResult {
+interface LocalFolderResult {
   readonly dir: string;
   readonly excluded: boolean;
 }

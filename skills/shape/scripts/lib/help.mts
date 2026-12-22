@@ -1,6 +1,16 @@
 // --help for a script: a script's usage is its opening comment block.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+// True when the module at `url` is the script Node was started with.
+export function isMain(url: string): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url));
+  } catch {
+    return false;
+  }
+}
 
 // With --help as the first argument, prints the opening // comment of the script at `url`, then `more`,
 // and returns true so the caller exits without running. Only the first argument counts, so --help passed
