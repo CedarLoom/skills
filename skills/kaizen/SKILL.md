@@ -27,8 +27,14 @@ Run `node <skill-folder>/scripts/mishap.mts mode --json`.
 ## 3. Mishaps
 
 1. Run `node <skill-folder>/scripts/mishap.mts top 5 --status new,proposed`. It prints the mishap folder, then the five most seen undecided causes with Seen count, slug and status. If none exist, say so and skip to step 5.
-2. Read each cause file (`<slug>.md` in that folder). For each cause, present: title, Seen count, kind, cost, and one proposal (the smallest change that removes the cause, naming the rule, skill, script, setting or habit and where it lives, with confidence).
-   - For a repeated miss of an existing written rule, propose an automated check (hook, lint rule, test or CI gate) and name where it runs. Propose more prose only when no check can catch the miss.
+2. Read each cause file (`<slug>.md` in that folder). For each cause, present: title, Seen count, kind, cost, and one proposal: the change, where it lives or runs, and confidence. For a cause seen once, take the smallest change that removes it. For one that keeps coming back, take the first of these that is possible, and say why each one before it is not:
+   1. a design in which the mistake cannot happen;
+   2. a type that rejects it;
+   3. a lint rule or guard whose message names the fix;
+   4. a test;
+   5. a written rule, only when none of the others can catch it.
+
+   Propose a check (2 to 4) only after it failed on a real past case from the log: try it in a scratch folder on the state that case had, and name the case and the output. Without that proof it is an idea, not a proposal: say what is missing.
 3. Ask the user to decide each proposal: accept, decline, or later.
 4. Record each decision with `node <skill-folder>/scripts/mishap.mts status <slug> <status>`, which sets only the Status line with today's UTC date: `accepted` or `declined` for a decision, `proposed` for later, and `done` once shipped (keeping its accepted date).
 5. Run `node <skill-folder>/scripts/mishap.mts top 5 --status accepted` and ask which accepted changes have shipped. Record shipped ones with `node <skill-folder>/scripts/mishap.mts status <slug> done`.
