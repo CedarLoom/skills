@@ -117,7 +117,7 @@ jobs:
     environment: release
     timeout-minutes: 30
     concurrency:
-      group: ${{ github.workflow }}-release-${{ github.sha }}
+      group: ${{ github.workflow }}-release-${{ needs.build.outputs.revision }}
       cancel-in-progress: false
     # The job's own token reads and labels the release pull request; the App token writes the Release, tag and stable.
     permissions:
@@ -136,12 +136,6 @@ jobs:
         run: |
           pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and any(.labels[]; .name == "autorelease: pending"))][0].number // empty')
           echo "number=$pr" >> "$GITHUB_OUTPUT"
-      # An older release finished late would take GitHub's Latest from a newer one, and could not move stable.
-      - if: ${{ steps.pr.outputs.number != '' }}
-        name: Refuse a release older than stable
-        run: |
-          state=$(gh api "repos/$REPO/compare/stable...$SHA" --jq .status)
-          case "$state" in identical|ahead) ;; *) echo "::error::stable is not an ancestor of $SHA ($state): a newer release is out"; exit 1 ;; esac
       - id: app-token
         if: ${{ steps.pr.outputs.number != '' }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -158,6 +152,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       # A run that finds the release pull request already labelled tagged still publishes what is left: the version is
       # then the manifest's at the release commit, only where the tag v<version> is that commit, and its GitHub Release exists.
+      # A release that stable has moved past is refused: finished late, it would take GitHub's Latest or move cedarloom's pin back.
       - id: v
         name: Version to release
         env:
@@ -169,7 +164,9 @@ jobs:
             version=$(jq -er '."."' .release-please-manifest.json)
           elif [ "$GITHUB_EVENT_NAME" = push ] || [ -n "$TAG_INPUT" ]; then
             version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$SHA" --jq .content | base64 -d | jq -er '."."')
-            tagged=$(gh api "repos/$REPO/commits/refs/tags/v$version" --jq .sha 2>/dev/null || true)
+            tagged=
+            ref=$(gh api "repos/$REPO/git/matching-refs/tags/v$version" --jq ".[] | select(.ref == \"refs/tags/v$version\") | .ref")
+            [ -z "$ref" ] || tagged=$(gh api "repos/$REPO/commits/$ref" --jq .sha)
             if [ "$tagged" != "$SHA" ]; then
               version=
             else
@@ -177,7 +174,11 @@ jobs:
             fi
           fi
           [ -z "$TAG_INPUT" ] || [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not released from commit $SHA ($version)"; exit 1; }
-          [ -z "$version" ] || echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -n "$version" ]; then
+            state=$(gh api "repos/$REPO/compare/stable...$SHA" --jq .status)
+            case "$state" in identical|ahead) ;; *) echo "::error::stable is not an ancestor of $SHA ($state): a newer release is out"; exit 1 ;; esac
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
         env:
@@ -221,7 +222,7 @@ jobs:
     environment: npm
     timeout-minutes: 10
     concurrency:
-      group: ${{ github.workflow }}-npm-${{ github.sha }}
+      group: ${{ github.workflow }}-npm-${{ needs.build.outputs.revision }}
       cancel-in-progress: false
     permissions:
       id-token: write

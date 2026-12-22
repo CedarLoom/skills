@@ -31,10 +31,10 @@ test('ci.yml passes the title pattern to the shared gates and rejects em dash an
   assert.ok(!pattern.test('done \u2705'));
 });
 
-test('release.yml uses per-commit release concurrency and creates tagged label before editing PR', () => {
+test('release.yml serializes runs per release commit and creates tagged label before editing PR', () => {
   assert.doesNotMatch(release, /^concurrency:/m);
   const job = release.slice(release.indexOf('\n  release:\n'));
-  assert.match(job, /^ {4}concurrency:\n {6}group: \$\{\{ github\.workflow \}\}-release-\$\{\{ github\.sha \}\}\n/m);
+  assert.match(job, /^ {4}concurrency:\n {6}group: \$\{\{ github\.workflow \}\}-release-\$\{\{ needs\.build\.outputs\.revision \}\}\n/m);
   const block = runBlock(release, 'Mark the release pull request as tagged');
   assert.match(block, /^gh label create 'autorelease: tagged' .*--force\ngh pr edit /m);
 });
@@ -152,7 +152,7 @@ test('release.yml releases the commit of the run, or the one a manual run names 
 });
 
 // Runs the step "Version to release" with a stub gh: the manifest at the release commit and the commit of its tag.
-function versionToRelease({ pr = '', event = 'workflow_dispatch', tag = '', tagged = 'c0ffee', published = true }) {
+function versionToRelease({ pr = '', event = 'workflow_dispatch', tag = '', tagged = 'c0ffee', published = true, stable = 'ahead', lookup = 0 }) {
   const dir = mkdtempSync(join(tmpdir(), 'skills-release-version-'));
   try {
     writeFileSync(join(dir, '.release-please-manifest.json'), '{".":"0.8.0"}\n');
@@ -161,7 +161,9 @@ function versionToRelease({ pr = '', event = 'workflow_dispatch', tag = '', tagg
     const stubs = `gh() { case "$1 $2" in
   'release view') return ${published ? 0 : 1} ;;
   'api repos/o/r/contents/'*) echo ${content} ;;
+  'api repos/o/r/git/matching-refs/tags/v0.8.0') echo '${tagged && 'refs/tags/v0.8.0'}'; return ${lookup} ;;
   'api repos/o/r/commits/refs/tags/v0.8.0') echo '${tagged}' ;;
+  'api repos/o/r/compare/stable...c0ffee') echo ${stable} ;;
 esac; }
 `;
     const out = spawnSync('bash', ['-e', '-c', tools + stubs + runBlock(release, 'Version to release')], {
@@ -187,12 +189,12 @@ test('release.yml publishes the version of a pending release pull request or of 
   assert.deepEqual(versionToRelease({ tag: 'v0.8.0', tagged: 'beef' }), { status: 1, output: '' });
   // A tag whose GitHub Release is gone publishes nothing.
   assert.deepEqual(versionToRelease({ tag: 'v0.8.0', published: false }), { status: 1, output: '' });
-});
-
-test('release.yml finishes no release that stable has moved past', () => {
-  const step = (state) =>
-    spawnSync('bash', ['-e', '-c', `gh() { [ "$2" = repos/o/r/compare/stable...c0ffee ] && echo ${state}; }\n` + runBlock(release, 'Refuse a release older than stable')], {
-      env: { ...process.env, REPO: 'o/r', SHA: 'c0ffee' },
-    }).status;
-  assert.deepEqual(['ahead', 'identical', 'behind', 'diverged'].map(step), [0, 0, 1, 1]);
+  // A failed tag lookup fails the run instead of publishing nothing.
+  assert.deepEqual(versionToRelease({ event: 'push', lookup: 1 }), { status: 1, output: '' });
+  // Stable may be at or before the release commit, never past it, with or without a pending pull request.
+  assert.deepEqual(versionToRelease({ tag: 'v0.8.0', stable: 'identical' }), released);
+  for (const stable of ['behind', 'diverged']) {
+    assert.deepEqual(versionToRelease({ tag: 'v0.8.0', stable }), { status: 1, output: '' });
+    assert.deepEqual(versionToRelease({ pr: '73', tag: 'v0.8.0', tagged: '', stable }), { status: 1, output: '' });
+  }
 });
