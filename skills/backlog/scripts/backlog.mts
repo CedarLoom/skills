@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { detectMode } from './lib/detect.mts';
-import { executable, gitArgs, gitOptions } from './lib/git.mts';
+import { executable, gitArgs, gitOptions, startable } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 import { RISK_LABEL_USAGE, formatCommand, labelCall, namesRiskLabel, normalizeLabels, riskLabelCommand, riskPrefix, ticketLabels } from './lib/labels.mts';
 import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
@@ -262,7 +262,7 @@ function realRunner(program: string, args: readonly string[], input?: string): s
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  return execFileSync(bin, [...args], {
+  return execFileSync(startable(bin), [...args], {
     encoding: 'utf8',
     ...(input !== undefined ? { input } : {}),
     maxBuffer: 1 << 28,

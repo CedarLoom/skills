@@ -1,9 +1,9 @@
 // Keeps a skill's local folder out of git: refuses symlinks and tracked files, ensures info/exclude ignores it,
 // and creates the folder with owner-only permissions.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { GIT, gitArgs, gitOptions, trackedAt } from './git.mts';
+import { GIT, gitArgs, gitOptions, openNoFollow, trackedAt } from './git.mts';
 
 export class Refused extends Error {}
 
@@ -105,11 +105,7 @@ export function excludeLocalFolder(
   const exclude = resolve(root, git(root, ['rev-parse', '--git-path', 'info/exclude'], gitBin));
   mkdirSync(dirname(exclude), { recursive: true });
   // One descriptor for the type check, read and append: no path race, no symlink follow and no wait on a FIFO.
-  const fd = openSync(
-    exclude,
-    constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-    0o644,
-  );
+  const fd = openNoFollow(exclude, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT, 0o644);
   let added = false;
   try {
     if (!fstatSync(fd).isFile()) throw new Refused(`${exclude} is no regular file`);

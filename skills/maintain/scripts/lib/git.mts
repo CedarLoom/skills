@@ -2,21 +2,22 @@
 // Zero external dependencies; follows strict child-process hygiene (absolute binary paths, no shell,
 // GIT_* hook variable filtering, core.fsmonitor=false, windowsHide, timeout and SIGKILL).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { accessSync, constants, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 // Find an executable regular file in absolute directories of PATH. Never searches relative PATH entries
-// or the current working directory.
+// or the current working directory. Where the system starts programs by extension it lists them in PATHEXT, and a file
+// without one, such as the shell script npm puts beside a .cmd file, is no program.
 export function executable(name: string, pathEnv: string | undefined = process.env['PATH']): string | undefined {
   if (!name || name.includes('/') || name.includes('\\')) return undefined;
-  const candidates = process.platform === 'win32' ? [`${name}.exe`, name] : [name];
+  const extensions = process.env['PATHEXT']?.split(delimiter).filter(Boolean) ?? [''];
   for (const folder of (pathEnv ?? '').split(delimiter)) {
     if (!folder || !isAbsolute(folder)) continue;
-    for (const candidate of candidates) {
-      const file = join(folder, candidate);
+    for (const extension of extensions) {
+      const file = join(folder, `${name}${extension}`);
       try {
         if (!statSync(file).isFile()) continue;
-        if (process.platform !== 'win32') accessSync(file, constants.X_OK);
+        accessSync(file, constants.X_OK);
         return file;
       } catch {
         // Missing or not executable; keep searching.
@@ -24,6 +25,26 @@ export function executable(name: string, pathEnv: string | undefined = process.e
     }
   }
   return undefined;
+}
+
+// The program to start for a file `executable` found. A batch file runs only in a shell, which would read its arguments as
+// commands, so it is refused with a reason.
+export function startable(file: string): string {
+  if (/\.(?:cmd|bat)$/i.test(file)) throw new Error(`${file} is a batch file, which these scripts cannot start yet: install the program itself, not an npm package or a script`);
+  return file;
+}
+
+// Opens `path` for reading or appending without following a link at its last part, and without waiting on a FIFO; a link
+// fails with ELOOP. The check of the open path covers a system without O_NOFOLLOW.
+export function openNoFollow(path: string, flags: number, mode?: number): number {
+  const fd = openSync(path, flags | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), mode);
+  try {
+    if (lstatSync(path).isSymbolicLink()) throw Object.assign(new Error(`ELOOP: ${path} is a link`), { code: 'ELOOP' });
+  } catch (e) {
+    closeSync(fd);
+    throw e;
+  }
+  return fd;
 }
 
 // System git binary from fixed absolute locations, avoiding PATH shadowing. On macOS, CommandLineTools
@@ -35,9 +56,11 @@ const SYSTEM_GIT_PATHS = [
   '/usr/local/bin/git',
   '/opt/homebrew/bin/git',
   join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'cmd', 'git.exe'),
+  join(process.env['LOCALAPPDATA'] ?? '', 'Programs', 'Git', 'cmd', 'git.exe'),
 ];
 
-export const GIT: string | undefined = SYSTEM_GIT_PATHS.find((p) => Boolean(statSync(p, { throwIfNoEntry: false })?.isFile()));
+// Only a path that is complete on this system counts: another system's path would name a file in the current folder or drive.
+export const GIT: string | undefined = SYSTEM_GIT_PATHS.find((p) => resolve(p) === p && Boolean(statSync(p, { throwIfNoEntry: false })?.isFile()));
 
 // Variables set by git hooks or `git rebase --exec` that redirect git to another repo or index.
 // When any repo variable is present, GIT_CONFIG_* variables from that hook are dropped too.
@@ -71,7 +94,7 @@ export function gitOptions(env: NodeJS.ProcessEnv = process.env, timeout = 60_00
 }
 
 export function gitArgs(root: string, args: readonly string[], gitBin: string | null | undefined = GIT): readonly [string, string[]] {
-  if (!gitBin) throw new Error('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin or Program Files');
+  if (!gitBin) throw new Error('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin, Program Files or the Programs folder of %LOCALAPPDATA%');
   return [gitBin, [...NO_FSMONITOR, '-C', root, ...args]];
 }
 

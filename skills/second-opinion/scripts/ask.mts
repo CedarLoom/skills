@@ -10,11 +10,11 @@
 // Exit 0 with at least one answer, 1 with none, 2 on bad input, 3 on any other failure.
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { closeSync, constants, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
-import { executable, gitEnv, repoFiles } from './lib/git.mts';
+import { executable, gitEnv, openNoFollow, repoFiles, startable } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 
 class BadInput extends Error {}
@@ -147,7 +147,7 @@ function copyFiles(root: string, files: readonly string[], to: string): void {
   for (const file of files) {
     let fd: number;
     try {
-      fd = openSync(join(root, file), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      fd = openNoFollow(join(root, file), constants.O_RDONLY);
     } catch (e) {
       // A link, or a tracked file deleted in the working tree.
       if (['ELOOP', 'ENOENT'].includes((e as NodeJS.ErrnoException).code ?? '')) continue;
@@ -182,7 +182,7 @@ function askOne(name: string, vendor: Vendor, model: string | null, prompt: stri
   if (!bin) return Promise.resolve({ vendor: name, model, status: 'missing', seconds: 0, reason: `${vendor.bin} is not on PATH` });
   const started = Date.now();
   return new Promise<Result>((done) => {
-    const child = spawn(bin, vendor.args(model ? ['--model', model] : [], prompt), {
+    const child = spawn(startable(bin), vendor.args(model ? ['--model', model] : [], prompt), {
       cwd,
       env: gitEnv(),
       detached: process.platform !== 'win32',
@@ -215,7 +215,7 @@ function askOne(name: string, vendor: Vendor, model: string | null, prompt: stri
       const status = LIMIT.test(said) ? 'usage limit' : SIGNED_OUT.test(said) ? 'signed out' : 'failed';
       finish(status, { reason: line.trim().slice(0, 300) || `no answer (exit ${code ?? signal})` });
     });
-    // spawn throws for a file the system cannot run, such as npm's shell script on Windows; the other vendors go on.
+    // A file this script or the system cannot start throws; the other vendors go on.
   }).catch((e: unknown) => ({ vendor: name, model, status: 'failed', seconds: 0, reason: (e as Error).message }));
 }
 

@@ -3,7 +3,7 @@
 // Never writes sessions.jsonl or creates state folders; exits silently when disabled.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMain } from '../lib/help.mts';
@@ -40,7 +40,8 @@ function mishapsDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 function mishapGuidance(scriptPath: string = fileURLToPath(new URL('../skills/kaizen/scripts/mishap.mts', import.meta.url))): string {
-  const command = `node ${JSON.stringify(scriptPath)}`;
+  // Forward slashes: every shell and Node.js take them, and a backslash would be an escape in some shells.
+  const command = `node ${JSON.stringify(scriptPath.split(sep).join('/'))}`;
   return `Mishap log: record a failure, a correction from the user, a rule or guard that blocked legitimate work, or waste over about 10 extra tool calls, 15 minutes or 50k tokens, with \`${command} add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text>\`. Run \`${command} list\` to reuse a known slug, or \`--help\` for the rules.`;
 }
 

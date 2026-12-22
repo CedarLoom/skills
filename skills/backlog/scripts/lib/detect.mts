@@ -2,7 +2,7 @@
 // Checks PATH first (<1 ms), then runs `cedarloom capabilities --json` with a short timeout.
 // Returns parsed capabilities when available, or null for standalone operation.
 import { spawnSync } from 'node:child_process';
-import { executable } from './git.mts';
+import { executable, startable } from './git.mts';
 
 interface CedarLoomCapabilities {
   /** The installed plugin's version; absent where the output has none. */
@@ -77,11 +77,18 @@ export function findCedarLoom(pathEnv: string | undefined = process.env['PATH'])
   return executable('cedarloom', pathEnv);
 }
 
-// Runs the CLI: its stdout, or null on a failure, a nonzero exit or a timeout.
+// Runs the CLI: its stdout, or null on a failure, a nonzero exit or a timeout; one that cannot be started here also prints why.
 function runCedarLoom(bin: string, args: readonly string[], options: DetectOptions): string | null {
   const env = options.env ?? process.env;
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const result = spawnSync(bin, [...args], {
+  let program: string;
+  try {
+    program = startable(bin);
+  } catch (e) {
+    process.stderr.write(`${(e as Error).message}; running without CedarLoom\n`);
+    return null;
+  }
+  const result = spawnSync(program, [...args], {
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
     env,
     encoding: 'utf8',

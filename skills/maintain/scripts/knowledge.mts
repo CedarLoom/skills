@@ -4,9 +4,9 @@
 // read prints { reuse, recheck, ignored }; write takes { <kind>: [entry, ...] } on stdin and prints { written, dropped, removed, excluded }. Exit 0 ok, 1 refused (a link in the base's path or directly inside it, a tracked base, a base git does not ignore), 2 bad input, 3 any other failure (git, the file system).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, fstatSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, sep } from 'node:path';
-import { gitArgs, gitOptions } from './lib/git.mts';
+import { gitArgs, gitOptions, openNoFollow } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 import { Refused, prepareLocalFolder, refuseSharedFolder } from './lib/local-folder.mts';
 
@@ -54,7 +54,7 @@ const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex
 function readRegular(path: string, maxBytes = Infinity) {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    fd = openNoFollow(path, constants.O_RDONLY);
   } catch (e) {
     const { code } = e as NodeJS.ErrnoException;
     if (code === 'ENOENT' || code === 'ENOTDIR') return { missing: true as const };
