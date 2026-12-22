@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GIT, gitOptions, NO_FSMONITOR } from '../lib/git.mts';
 import { answering, fakeCli } from './fake-cli.mjs';
 
@@ -326,6 +326,34 @@ test('mishap.mts lock waits for an active lock and takes over a stale lock', asy
     assert.equal(late.status, 0, late.stderr);
     assert.match(readFileSync(file, 'utf8'), new RegExp(`^- Status: declined ${today}$`, 'm'));
     assert.deepEqual(readdirSync(folder), ['flaky-test.md']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('mishap.mts pauses before it tries a lock again that Windows is just removing', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kaizen-leaving-'));
+  try {
+    // The lock answers EPERM until the script pauses, so a script that never pauses never gets it.
+    const preload = join(root, 'leaving-lock.mjs');
+    writeFileSync(preload, `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const { openSync } = fs;
+let leaving = true;
+Atomics.wait = () => { leaving = false; return 'timed-out'; };
+fs.openSync = (path, ...rest) => {
+  if (leaving && String(path).endsWith('.lock')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+  return openSync(path, ...rest);
+};
+syncBuiltinESMExports();
+`);
+    const r = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(preload).href, MISHAP, 'add', '--slug', 'flaky-test', '--kind', 'failure', '--cost', '1 retry', '--who', 'builder', '--text', 'Text.'],
+      { cwd: root, env: standaloneEnv(root), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(readdirSync(join(root, 'state', 'cedarloom', 'mishaps')), ['flaky-test.md']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

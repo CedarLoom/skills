@@ -118,7 +118,7 @@ jobs:
             exit 1
           fi
 
-  # The unit tests on Windows, on one Node.js version. Not in `check`: whether it gates a merge is the owner's choice.
+  # The unit tests on Windows, on one Node.js version.
   windows:
     if: ${{ github.event_name != 'push' }}
     runs-on: windows-latest
@@ -147,7 +147,7 @@ jobs:
 
   check:
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [gates, tests]
+    needs: [gates, tests, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
