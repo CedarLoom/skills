@@ -35,11 +35,16 @@ export function startable(file: string): string {
 }
 
 // Opens `path` for reading or appending without following a link at its last part, and without waiting on a FIFO; a link
-// fails with ELOOP. The check of the open path covers a system without O_NOFOLLOW.
+// fails with ELOOP. The checks before and after opening cover a system without O_NOFOLLOW: the first keeps O_CREAT from
+// making the file a link names, the second finds a link put there since.
 export function openNoFollow(path: string, flags: number, mode?: number): number {
+  const refuseLink = () => {
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw Object.assign(new Error(`ELOOP: ${path} is a link`), { code: 'ELOOP' });
+  };
+  refuseLink();
   const fd = openSync(path, flags | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), mode);
   try {
-    if (lstatSync(path).isSymbolicLink()) throw Object.assign(new Error(`ELOOP: ${path} is a link`), { code: 'ELOOP' });
+    refuseLink();
   } catch (e) {
     closeSync(fd);
     throw e;

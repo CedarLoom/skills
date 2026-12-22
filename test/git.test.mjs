@@ -112,6 +112,11 @@ test('openNoFollow opens a file and refuses a link', () => {
     closeSync(fd);
     assert.throws(() => openNoFollow(join(dir, 'link.txt'), constants.O_RDONLY), { code: 'ELOOP' });
     assert.throws(() => openNoFollow(join(dir, 'gone.txt'), constants.O_RDONLY), { code: 'ENOENT' });
+    symlinkSync(join(dir, 'gone.txt'), join(dir, 'dangling.txt'));
+    for (const flags of [constants.O_RDONLY, constants.O_WRONLY | constants.O_CREAT]) {
+      assert.throws(() => openNoFollow(join(dir, 'dangling.txt'), flags), { code: 'ELOOP' });
+    }
+    assert.throws(() => openNoFollow(join(dir, 'gone.txt'), constants.O_RDONLY), { code: 'ENOENT' }, 'the refused link created its target');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -2,9 +2,9 @@
 // Token budget for instruction files and docs: estimated tokens per file, protected spans, cuts by line range, dead references.
 // Usage: node token-budget.mts <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
 import { createHash } from 'node:crypto';
-import { closeSync, constants, ftruncateSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, ftruncateSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
-import { isIgnored, repoFiles } from './lib/git.mts';
+import { isIgnored, openNoFollow, repoFiles } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
@@ -116,8 +116,6 @@ function globMatcher(glob: string) {
   };
 }
 
-const NOFOLLOW = constants.O_NOFOLLOW || 0;
-
 // The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file. Never read through
 // a link at the config or its folder, for the reason saveConfig gives.
 export function loadConfig(root: string) {
@@ -149,7 +147,7 @@ function saveConfig(root: string, raw: RawConfig) {
   if (realDir !== join(realpathSync(root), dirname(CONFIG))) throw new Error(`${dirname(CONFIG)}: a symlink or in a symlinked folder: not written`);
   let fd: number;
   try {
-    fd = openSync(join(realDir, basename(CONFIG)), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NOFOLLOW, 0o644);
+    fd = openNoFollow(join(realDir, basename(CONFIG)), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC, 0o644);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ELOOP') throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not written`);
     throw e;
@@ -770,7 +768,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
     for (const [file, text] of Object.entries(p.contents)) {
       let fd: number;
       try {
-        fd = openSync(join(root, file), constants.O_WRONLY | NOFOLLOW);
+        fd = openNoFollow(join(root, file), constants.O_WRONLY);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'ELOOP') {
           print(`error: ${file}: a symlink or in a symlinked folder: cut the file it points to`);
