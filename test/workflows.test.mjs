@@ -91,7 +91,7 @@ test('release.yml creates one Release on v<version> and pushes the plugin <plugi
     ].join('\n');
     const tagOut = spawnSync('bash', ['-e', '-c', tools + gitStub + runBlock(release, 'Push the plugin version tag')], {
       cwd: dir,
-      env: { ...process.env, SHA: 'abc123', VERSION: '0.1.0' },
+      env: { ...process.env, NODE: process.execPath, SHA: 'abc123', VERSION: '0.1.0' },
       encoding: 'utf8',
     });
     assert.equal(tagOut.status, 0, tagOut.stdout + tagOut.stderr);
@@ -108,10 +108,9 @@ test('release.yml creates one Release on v<version> and pushes the plugin <plugi
   }
 });
 
-// The release steps read JSON and base64 with jq and base64: Node.js stands in for both.
-const node = JSON.stringify(process.execPath);
-const tools = `jq() { ${node} -e 'const [filter, file = 0] = process.argv.slice(1); const v = JSON.parse(require("fs").readFileSync(file))[filter === ".name" ? "name" : "."]; if (v === undefined) process.exit(1); console.log(v)' "\${@:2}"; }
-base64() { ${node} -e 'process.stdout.write(Buffer.from(require("fs").readFileSync(0, "utf8"), "base64"))'; }
+// The release steps read JSON and base64 with jq and base64: Node.js stands in for both, its path in the variable NODE.
+const tools = `jq() { "$NODE" -e 'const [filter, file = 0] = process.argv.slice(1); const v = JSON.parse(require("fs").readFileSync(file))[filter === ".name" ? "name" : "."]; if (v === undefined) process.exit(1); console.log(v)' "\${@:2}"; }
+base64() { "$NODE" -e 'process.stdout.write(Buffer.from(require("fs").readFileSync(0, "utf8"), "base64"))'; }
 `;
 
 // Runs the step "The release commit" with a stub gh that answers by its arguments.
@@ -129,7 +128,7 @@ esac; }
 `;
     writeFileSync(join(dir, 'out'), '');
     const out = spawnSync('bash', ['-e', '-c', tools + stubs + runBlock(release, 'The release commit')], {
-      env: { ...process.env, REPO: 'o/r', TAG_INPUT: tag, GITHUB_REF: ref, GITHUB_SHA: 'head', GITHUB_OUTPUT: join(dir, 'out') },
+      env: { ...process.env, NODE: process.execPath, REPO: 'o/r', TAG_INPUT: tag, GITHUB_REF: ref, GITHUB_SHA: 'head', GITHUB_OUTPUT: join(dir, 'out') },
       encoding: 'utf8',
     });
     return { status: out.status, output: readFileSync(join(dir, 'out'), 'utf8') };
@@ -168,7 +167,7 @@ esac; }
 `;
     const out = spawnSync('bash', ['-e', '-c', tools + stubs + runBlock(release, 'Version to release')], {
       cwd: dir,
-      env: { ...process.env, REPO: 'o/r', SHA: 'c0ffee', PR: pr, TAG_INPUT: tag, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: join(dir, 'out') },
+      env: { ...process.env, NODE: process.execPath, REPO: 'o/r', SHA: 'c0ffee', PR: pr, TAG_INPUT: tag, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: join(dir, 'out') },
       encoding: 'utf8',
     });
     return { status: out.status, output: readFileSync(join(dir, 'out'), 'utf8') };
