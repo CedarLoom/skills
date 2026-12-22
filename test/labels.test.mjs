@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
@@ -62,6 +62,8 @@ test('a lower class is proposed to the user and never set', () => {
   ]);
   const only = label('routine', [{ name: 'cl:risk:critical' }], { repo: [{ name: 'cl:risk:critical' }] }).lines;
   assert.deepEqual(only.slice(1), ['propose only: the Risk line says routine, below the label. Only the user lowers it, and the repository has no label cl:risk:routine.']);
+  const azure = run(['risk-label', body('routine'), '--ticket', file({ fields: { 'System.Tags': 'cl:risk:critical; cl:risk:elevated; ops' } }), '--repo-labels', file(REPO_LABELS), '--issue', 'org/proj#7', '--tracker', 'az']).lines;
+  assert.equal(azure.at(-1), "user: az boards work-item update --id 7 --org https://dev.azure.com/org --fields 'System.Tags=ops; cl:risk:routine' --output json");
   const unread = run(['risk-label', body('routine'), '--ticket', file({ labels: ['cl:risk:critical'] })]).lines;
   assert.match(unread[1], /and the labels of the repository were not read/);
   const both = label('routine', [{ name: 'cl:risk:elevated' }, { name: 'cl:risk:routine' }]).lines;
@@ -132,6 +134,19 @@ test('with CedarLoom active the prefix and the command are its own', { skip: pro
   assert.equal(run([...args, 'PROJ-7'], { pathEnv: dir }).lines[1], 'run: cedarloom issue edit PROJ-7 --add-label acme:class:critical');
   assert.match(run([...args, 'o/r#7'], { pathEnv: dir }).lines[0], /not read/, 'only Jira and Linear go without the list');
   assert.equal(run([...args, 'o/r#7', '--repo-labels', file(REPO_LABELS)], { pathEnv: dir }).lines[0], 'risk label: none set, the issue keeps acme:class:elevated: the repository has no label acme:class:critical');
+});
+
+test('where the CedarLoom config cannot be read, the text is still checked and no label command is printed', { skip: process.platform === 'win32' }, () => {
+  const bin = join(dir, 'broken');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'cedarloom'), `#!/bin/sh\nif [ "$1" = config ]; then exit 1; fi\necho '{"version":"1.0.0","features":{}}'\n`);
+  chmodSync(join(bin, 'cedarloom'), 0o755);
+  const ticket = file({ labels: [] });
+  const check = run(['ready-check', body('elevated'), '--ticket', ticket], { pathEnv: bin });
+  assert.equal(check.status, 0);
+  assert.match(check.stderr, /^warning: risk label: not checked, cedarloom config show --json failed/);
+  const write = run(['risk-label', body('elevated'), '--ticket', ticket, '--issue', 'PROJ-7'], { pathEnv: bin });
+  assert.deepEqual([write.status, write.lines], [2, ['']]);
 });
 
 test('ready-check with the ticket warns of a missing or lower risk label and stays a check of the text', () => {

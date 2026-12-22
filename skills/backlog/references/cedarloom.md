@@ -33,6 +33,6 @@ Before planning a ready-label change on a watched repository:
 
 - **Plan issue exclusions:** Leave automated plan issues labelled `cl:from-backlog`, `cl:from-maintain` or `cl:from-improve` out of backlog scope.
 - **Deferral label:** `defer` actions use `cl:deferred` (created by `cedarloom setup`), which the CedarLoom question queue skips. If an issue carries `labels.ready`, pair `defer` with a `labels` action removing it.
-- **Risk label:** `bl risk-label` takes the prefix from CedarLoom's config and prints `cedarloom issue edit` commands; `--ticket` takes the JSON of `cedarloom issue view <ref> --json`. An issue filed from a proposal gets its label the same way.
+- **Risk label:** `bl risk-label` takes the prefix from CedarLoom's config and prints `cedarloom issue edit` commands; `--ticket` takes the JSON of `cedarloom issue view <ref> --json`. Only a `KEY-n` ticket goes without `--repo-labels`, as Jira and Linear list none here: there the configured name is taken as present. An issue filed from a proposal gets its label the same way.
 - **Sensitive paths:** Check `sensitivePaths` in `cedarloom.json` when assigning `**Risk:**`. Any touched file at or under a `sensitivePaths` entry raises the risk floor to `critical`.
 - **Away mode:** While CedarLoom `away` mode is active and interactive questions are refused, ask no interactive questions and apply no tracker writes. Record local proposals via `cedarloom backlog propose` or leave the plan unapproved and report pending decisions.

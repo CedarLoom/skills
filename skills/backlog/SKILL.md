@@ -19,7 +19,7 @@ When CedarLoom is active (`CedarLoom: active` in session context, `CEDARLOOM_ACT
 - Every verdict cites evidence: a path and symbol, a commit, a pull request, a release or a test result. Without evidence the verdict is `unknown` and the issue stays open.
 - Never close an issue for age, inactivity, missing votes or silence. Silence is not consent.
 - Reject a feature on subjective grounds only by explicit user decision or a delegation recorded in the ledger. Give your recommendation before each question.
-- Write to the issue tracker only through `bl apply` (or the CedarLoom CLI bridge when active), and only for actions marked approved in the plan. Read access or starting this skill grants no write permission.
+- Write to the issue tracker only through `bl apply` (or the CedarLoom CLI bridge when active), and only for actions marked approved in the plan. One exception: the approved commands of `bl risk-label`, run directly ([refine.md](references/refine.md)). Read access or starting this skill grants no write permission.
 - Keep public text (comments, closing notes, edits) neutral and factual: no private deliberation, no harsh critique, no vulnerability details in public issues, no em dashes, no emojis and no AI attribution.
 - Never delete an issue, a comment or project data. Change no code, commit nothing and push nothing.
 - Edit and write only inside `.cedarloom/backlog/`.

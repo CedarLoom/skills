@@ -168,7 +168,14 @@ function readLabels(file: string, labelsOf: (value: unknown) => string[] | null)
 export function riskLabelWarnings(risk: RiskLevel | null, file: string): string[] {
   const ticket = readLabels(file, ticketLabels);
   if (risk === null) return [];
-  const { prefix } = riskPrefix();
+  let prefix: string;
+  try {
+    prefix = riskPrefix().prefix;
+  } catch (e) {
+    // The check of the text still counts.
+    if (e instanceof BadInput) return [`risk label: not checked, ${e.message}`];
+    throw e;
+  }
   const carried = ticket.filter((name) => isRiskLabel(name, prefix));
   if (carried.length === 0) return [`risk label: none, the Risk line asks for ${prefix}${risk}`];
   const highest = Math.max(...carried.map((name) => levelOf(name, prefix)));
@@ -237,7 +244,9 @@ export function riskLabelCommand(argv: readonly string[], print: (line: string) 
   if (writes.length) print('Run them in this order. If one is refused, stop there, give the user that exact command and each one after it, and go on with the other work. Write the label no other way.');
   if (plan.lowers) {
     print(`propose only: the Risk line says ${risk}, below the label. Only the user lowers it${plan.lower === null ? `, and ${why}` : ` to ${plan.lower}`}.`);
-    if (plan.lower !== null) for (const line of commands([plan.lower], [plan.label])) print(`user: ${line}`);
+    const { lower } = plan;
+    const others = ticket.filter((name) => isRiskLabel(name, prefix) && name !== lower);
+    if (lower !== null) for (const line of commands([lower], others)) print(`user: ${line}`);
   }
   return 0;
 }
