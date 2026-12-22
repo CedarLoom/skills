@@ -8,6 +8,8 @@ Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenC
 
 One plugin, `cedarloom-skills`, carries every skill and the kaizen mishap hook. It needs Node.js `>=22.18.0 <23` or `>=24.3.0`.
 
+**Windows is not supported yet.** The scripts are not tested there, and they cannot start a CLI that npm installed, such as `cedarloom`.
+
 - **Claude Code:** `claude plugin marketplace add CedarLoom/skills#stable && claude plugin install cedarloom-skills@cedarloom-skills`
 - **Codex:** `codex plugin marketplace add CedarLoom/skills@stable && codex plugin add cedarloom-skills@cedarloom-skills`
 - **Antigravity:** `agy plugin install https://github.com/CedarLoom/skills/tree/stable`
