@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { detectMode } from './lib/detect.mts';
 import { executable, gitArgs, gitOptions } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
-import { RISK_LABEL_USAGE, formatCommand, isRiskLabel, labelCall, normalizeLabels, riskLabelCommand, riskPrefix } from './lib/labels.mts';
+import { RISK_LABEL_USAGE, formatCommand, labelCall, namesRiskLabel, normalizeLabels, riskLabelCommand, riskPrefix, ticketLabels } from './lib/labels.mts';
 import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
 import { BadInput, printable, readRegularFile, readyCommand, shown } from './lib/ready-check.mts';
 
@@ -854,7 +854,7 @@ export function parsePlan(value: unknown, trackerOverride?: TrackerKind, prefix?
     const kind = a['kind'] as ActionKind;
     // apply starts the tracker CLI itself, out of sight of a guard on the session's commands.
     const labels = [a['add'], a['remove'], a['label']].flat().filter((name): name is string => typeof name === 'string');
-    if (labels.some((name) => isRiskLabel(name, prefix))) throw bad('a plan carries no risk label: run the commands risk-label prints');
+    if (labels.some((name) => namesRiskLabel(name, prefix))) throw bad('a plan carries no risk label: run the commands risk-label prints');
     if (a['label'] !== undefined && kind !== 'defer') throw bad('only defer carries label');
     if (a['note'] !== undefined && kind !== 'close' && kind !== 'reopen') throw bad('only a close or reopen carries a note');
     if (kind === 'reopen' && a['note'] === undefined) throw bad('a reopen needs note, its justification');
@@ -1295,12 +1295,15 @@ function viewIssue(plan: Plan, a: Action, tracker: TrackerKind, run: ToolRunner)
     const [org = ''] = plan.repo.split('/');
     rawOut = callTool(run, 'az', ['boards', 'work-item', 'show', '--id', n, '--org', `https://dev.azure.com/${org}`, '--expand', 'relations', '--output', 'json']);
   } else if (tracker === 'acli') {
-    rawOut = callTool(run, 'acli', ['jira', 'workitem', 'view', `${plan.repo}-${n}`, '--json']);
+    rawOut = callTool(run, 'acli', ['jira', 'workitem', 'view', `${plan.repo}-${n}`, '--fields', '*all', '--json']);
   } else {
     throw new Refused('pasted mode has no tracker CLI to read or apply');
   }
 
   const parsed = JSON.parse(rawOut) as Record<string, unknown>;
+  if (tracker === 'acli' && (a.kind === 'labels' || a.kind === 'defer') && ticketLabels(parsed) === null) {
+    throw new Error('acli printed the ticket without its labels, which the write needs to keep');
+  }
   const norm = normalizeIssue(parsed, a.issue);
   let comments = norm.comments.nodes.map((c) => ({
     author: c.author?.login ?? null,

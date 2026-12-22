@@ -8,9 +8,9 @@ Always write drafted bodies to a temporary file outside the repository, validate
 
 Each ticket carries one label for its risk class: `cl:risk:routine`, `cl:risk:elevated` or `cl:risk:critical`, or the prefix CedarLoom's config sets.
 
-1. Save the JSON of **View** (a new ticket: view it after creation) and of **Repository labels** to temporary files, and run `refine.mts risk-label <body file> --ticket <view file> --repo-labels <labels file> --issue <ref>` (`--tracker <name>` for `tea`, `fj` and `az`). For the preview of a ticket not created yet, leave out `--ticket` and `--issue`.
-2. The preview names the label it prints. After approval, write the body, then run each `run:` command as printed, before any ready label.
-3. A higher class replaces the label. A lower one is only proposed: run a `user:` command only when the user asks to lower that ticket's class.
+1. Save the JSON of **View** (a new ticket: view it after creation) and of **Repository labels** to temporary files, and run `refine.mts risk-label <body file> --ticket <view file> --repo-labels <labels file> --issue <ref> --tracker <name>` (the CLI's name; leave it out with CedarLoom active). For the preview of a ticket not created yet, leave out `--ticket` and `--issue`.
+2. The preview names the label it prints. After approval, write the body, view the ticket again and rerun `risk-label`, since labels may have changed and some writes replace the whole list. Then run each `run:` command as printed (self-hosted: with the host variable below), before any ready label.
+3. A higher class replaces the label. A lower one is only proposed: run a `user:` command only when the user asks to lower that ticket's class, after a rerun as in step 2.
 4. A refused command (an installed CedarLoom may let a session add only the critical label): stop there, give the user that exact command and each one after it, and go on. Never write the label another way.
 5. No label in the repository: the `**Risk:**` line stands alone; say so in one line. Create no label.
 
@@ -52,7 +52,7 @@ Each ticket carries one label for its risk class: `cl:risk:routine`, `cl:risk:el
 - **Formats:** `AB#123`, `https://dev.azure.com/<org>/<project>/_workitems/edit/123`, or `<org>/<project>#123` on Azure DevOps
 - **View:** `az boards work-item show --id 123 --org https://dev.azure.com/<org> --expand relations --output json`
 - **Edit:** `az boards work-item update --id 123 --org https://dev.azure.com/<org> --description <text> --output json`
-- **Repository labels:** `az devops invoke --org https://dev.azure.com/<org> --area wit --resource tags --route-parameters project=<project> --output json`
+- **Repository labels:** `az devops invoke --org https://dev.azure.com/<org> --area wit --resource tags --route-parameters project=<project> --api-version 7.1 --output json`
 - **Split create:** `az boards work-item create --type Issue --org https://dev.azure.com/<org> --project <project> --title <title> --description <text> --output json` (match the project's work item type)
 - **Blocked-by edge:** `az boards work-item relation add --id 123 --relation-type Predecessor --target-id <blocker-id> --org https://dev.azure.com/<org> --output json`
 

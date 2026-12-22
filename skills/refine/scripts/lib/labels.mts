@@ -11,7 +11,7 @@ type LabelTracker = (typeof LABEL_TRACKERS)[number];
 
 const DEFAULT_PREFIX = 'cl:risk:';
 const CONFIG_TIMEOUT_MS = 10_000;
-const REF = /^([A-Za-z0-9_][\w.-]*(?:\/[A-Za-z0-9_][\w.-]*)+)#([1-9]\d*)$/;
+const REF = /^([A-Za-z0-9_][\w.-]*(?:\/(?!\.{1,2}[/#])[\w.][\w.-]*)+)#([1-9]\d*)$/;
 const KEY = /^([A-Za-z][A-Za-z0-9_]{0,31})-([1-9]\d{0,9})$/;
 // Control characters and bidi marks, which could rewrite what a terminal shows of a command.
 const UNPRINTABLE = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
@@ -88,7 +88,9 @@ export function labelCall(
 // The prefix of the risk labels (`labels.risk` of the CedarLoom config, else the default) and whether CedarLoom is active.
 export function riskPrefix(options: DetectOptions = {}): { readonly prefix: string; readonly active: boolean } {
   if (!detectCedarLoom(options)) return { prefix: DEFAULT_PREFIX, active: false };
-  const labels = cedarLoomJson(['config', 'show', '--json'], { ...options, timeoutMs: CONFIG_TIMEOUT_MS })?.['labels'];
+  const config = cedarLoomJson(['config', 'show', '--json'], { ...options, timeoutMs: CONFIG_TIMEOUT_MS });
+  if (config === null) throw new BadInput('cedarloom config show --json failed, so the prefix of the risk labels is unknown');
+  const labels = config['labels'];
   const risk = isObject(labels) ? labels['risk'] : undefined;
   if (typeof risk === 'string' && risk.trim() !== '' && !risk.includes(',') && !UNPRINTABLE.test(risk)) return { prefix: `${risk}:`, active: true };
   process.stderr.write(`cedarloom config show --json: no labels.risk, so the risk labels start with ${DEFAULT_PREFIX}\n`);
@@ -96,14 +98,19 @@ export function riskPrefix(options: DetectOptions = {}): { readonly prefix: stri
 }
 
 const levelOf = (name: string, prefix: string): number => RISK_LEVELS.findIndex((level) => same(name, `${prefix}${level}`));
-export const isRiskLabel = (name: string, prefix: string = DEFAULT_PREFIX): boolean => levelOf(name, prefix) >= 0;
+const isRiskLabel = (name: string, prefix: string): boolean => levelOf(name, prefix) >= 0;
+// Whether a label name a CLI gets sets a risk label, also inside a list or quotes the CLI would take apart.
+export const namesRiskLabel = (text: string, prefix: string = DEFAULT_PREFIX): boolean =>
+  text.split(/[;,]/).some((name) => isRiskLabel(name.replace(/["'\p{Cc}\p{Cf}]/gu, '').trim(), prefix.trim()));
 
 interface RiskLabelPlan {
   /** The label the issue ends up with; null where the repository has none of the class. */
   readonly label: string | null;
   readonly add: readonly string[];
   readonly remove: readonly string[];
-  /** The label of the text's class where the issue carries a higher one: only the user lowers it. */
+  /** Whether the issue carries a class above the text's, which only the user lowers. */
+  readonly lowers: boolean;
+  /** The label that would lower it; null where the repository has none of the class. */
   readonly lower: string | null;
 }
 
@@ -119,25 +126,32 @@ function planRiskLabel(risk: RiskLevel, prefix: string, ticket: readonly string[
     label,
     add: label === null || carried.includes(label) ? [] : [label],
     remove: label === null ? [] : carried.filter((name) => name !== label),
-    lower: lowers ? (usable(risk) ?? `${prefix}${risk}`) : null,
+    lowers,
+    lower: lowers ? usable(risk) : null,
   };
 }
 
-// The labels in the JSON a tracker prints for a ticket, a label list or a ticket search; null where it holds no label field.
-function labelsIn(value: unknown): string[] | null {
-  const names = (raw: unknown): string[] => normalizeLabels(raw).nodes.map((node) => node.name);
-  if (Array.isArray(value)) return value.flatMap((entry: unknown) => (isObject(entry) && !('name' in entry) ? (labelsIn(entry) ?? []) : names([entry])));
+const names = (raw: unknown): string[] => normalizeLabels(raw).nodes.map((node) => node.name);
+
+// The labels in the JSON a tracker prints for one ticket; null where it holds no label field.
+export function ticketLabels(value: unknown): string[] | null {
   if (!isObject(value)) return null;
   if ('labels' in value) return names(value['labels']);
   const fields = isObject(value['fields']) ? value['fields'] : {};
   if ('labels' in fields) return names(fields['labels']);
   // Azure leaves System.Tags out of a work item without tags.
-  if ('System.Tags' in fields || 'System.Title' in fields) return names(fields['System.Tags']);
-  const list = value['value'] ?? value['issues'];
-  return Array.isArray(list) ? labelsIn(list) : null;
+  return 'System.Tags' in fields || 'System.Title' in fields ? names(fields['System.Tags']) : null;
 }
 
-function readLabels(file: string): string[] {
+// The labels in the JSON a tracker prints for a label list, or for a search of tickets that carry one.
+function listedLabels(value: unknown): string[] | null {
+  const list = isObject(value) ? (value['value'] ?? value['issues']) : value;
+  if (!Array.isArray(list)) return null;
+  const found = list.map((entry: unknown) => (isObject(entry) && !('name' in entry) ? ticketLabels(entry) : names([entry])));
+  return found.includes(null) ? null : found.flatMap((labels) => labels ?? []);
+}
+
+function readLabels(file: string, labelsOf: (value: unknown) => string[] | null): string[] {
   const text = readRegularFile(file);
   let value: unknown;
   try {
@@ -145,14 +159,14 @@ function readLabels(file: string): string[] {
   } catch {
     throw new BadInput(`${file}: not JSON`);
   }
-  const labels = labelsIn(value);
-  if (labels === null) throw new BadInput(`${file}: holds no labels field (read the ticket with its labels)`);
+  const labels = labelsOf(value);
+  if (labels === null) throw new BadInput(`${file}: holds no labels field (read it with its labels)`);
   return labels;
 }
 
 // What `ready-check --ticket <file>` adds to the check of the text: a missing risk label, or one below the Risk line.
 export function riskLabelWarnings(risk: RiskLevel | null, file: string): string[] {
-  const ticket = readLabels(file);
+  const ticket = readLabels(file, ticketLabels);
   if (risk === null) return [];
   const { prefix } = riskPrefix();
   const carried = ticket.filter((name) => isRiskLabel(name, prefix));
@@ -167,7 +181,9 @@ function targetOf(ref: string, given: string | undefined, active: boolean): { re
   const tracker = given === undefined ? undefined : LABEL_TRACKERS.find((name) => name === given);
   if (given !== undefined && tracker === undefined) throw new BadInput(`unknown tracker ${shown(given)}: expected one of ${LABEL_TRACKERS.join(', ')}`);
   const depth = repo.split('/').length;
-  const picked = tracker ?? (active ? 'cedarloom' : depth === 1 ? 'acli' : depth > 2 ? 'glab' : 'gh');
+  const picked = tracker ?? (active ? 'cedarloom' : depth === 1 ? 'acli' : undefined);
+  // Every host takes owner/repo#n: a guess could write to another repository of that name.
+  if (picked === undefined) throw new BadInput(`--issue ${shown(ref)} needs --tracker, one of ${LABEL_TRACKERS.join(', ')}`);
   if (picked !== 'cedarloom' && (picked === 'acli') !== (depth === 1)) throw new BadInput(`--issue ${shown(ref)} is no ${picked} reference`);
   return { tracker: picked, repo, issue };
 }
@@ -188,16 +204,19 @@ export function riskLabelCommand(argv: readonly string[], print: (line: string) 
   if (risk === undefined) throw new BadInput(`${file}: no Risk line that names ${RISK_LEVELS.join(', ')}`);
 
   const { prefix, active } = riskPrefix();
-  const ticket = values.ticket === undefined ? [] : readLabels(values.ticket);
-  const listed = values['repo-labels'] === undefined ? null : readLabels(values['repo-labels']);
-  const plan = planRiskLabel(risk, prefix, ticket, listed ?? (active ? null : []));
+  const target = values.issue === undefined ? null : targetOf(values.issue, values.tracker, active);
+  const ticket = values.ticket === undefined ? [] : readLabels(values.ticket, ticketLabels);
+  const listed = values['repo-labels'] === undefined ? null : readLabels(values['repo-labels'], listedLabels);
+  // Jira and Linear list no labels for a session, so there CedarLoom's own label names count as present.
+  const unlisted = active && (target === null || !target.repo.includes('/'));
+  const plan = planRiskLabel(risk, prefix, ticket, listed ?? (unlisted ? null : []));
   if (plan.label === null) {
     const why = listed === null ? 'the labels of the repository were not read (--repo-labels)' : `the repository has no label ${prefix}${risk}`;
-    print(`risk label: none set, the Risk line stands alone: ${why}`);
+    const kept = ticket.filter((name) => isRiskLabel(name, prefix));
+    print(`risk label: none set, ${kept.length ? `the issue keeps ${kept.join(', ')}` : 'the Risk line stands alone'}: ${why}`);
     return 0;
   }
 
-  const target = values.issue === undefined ? null : targetOf(values.issue, values.tracker, active);
   // Adding comes first, in a command of its own: a refused removal then leaves the higher label, which counts, in place.
   const commands = (add: readonly string[], remove: readonly string[]): string[] => {
     if (target === null || add.length + remove.length === 0) return [];
@@ -216,9 +235,9 @@ export function riskLabelCommand(argv: readonly string[], print: (line: string) 
   print(`risk label: ${plan.label}${plan.add.length ? '' : ' (already set)'}${plan.remove.length ? `, replaces ${plan.remove.join(', ')}` : ''}`);
   for (const line of writes) print(`run: ${line}`);
   if (writes.length) print('Run them in this order. If one is refused, stop there, give the user that exact command and each one after it, and go on with the other work. Write the label no other way.');
-  if (plan.lower !== null) {
-    print(`propose only: the Risk line says ${risk}, below the label. Only the user lowers it to ${plan.lower}.`);
-    for (const line of commands([plan.lower], [plan.label])) print(`user: ${line}`);
+  if (plan.lowers) {
+    print(`propose only: the Risk line says ${risk}, below the label. Only the user lowers it${plan.lower === null ? `, and the repository has no label ${prefix}${risk}` : ` to ${plan.lower}`}.`);
+    if (plan.lower !== null) for (const line of commands([plan.lower], [plan.label])) print(`user: ${line}`);
   }
   return 0;
 }

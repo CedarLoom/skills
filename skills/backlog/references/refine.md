@@ -21,8 +21,8 @@ Keep the original intent and useful history: start from the current text, quote 
 
 An issue whose body gets a `**Risk:**` line also gets the one label of that class (`cl:risk:<class>`, or the prefix of CedarLoom's config).
 
-1. Read the issue's labels and the repository's labels into JSON files (for example `gh issue view <n> -R <repo> --json labels`, `gh label list -R <repo> --limit 1000 --json name`) and run `bl risk-label <body file> --ticket <file> --repo-labels <file> --issue <ref>` (`--tracker <name>` for `tea`, `fj` and `az`).
-2. Show its label in the dry run beside the `edit`. A plan takes no risk label: after the approved edit is done, run each `run:` command yourself as printed, before any ready label.
+1. Read the issue's labels and the repository's labels into JSON files (for example `gh issue view <n> -R <repo> --json labels`, `gh label list -R <repo> --limit 1000 --json name`) and run `bl risk-label <body file> --ticket <file> --repo-labels <file> --issue <ref> --tracker <name>` (the CLI's name; leave it out with CedarLoom active).
+2. Show its label in the dry run beside the `edit`. A plan takes no risk label: after the approved edit is done, read the labels again and rerun `bl risk-label`, as some writes replace the whole list, then run each `run:` command yourself as printed, before any ready label.
 3. It never lowers a class: put a `propose only` line on a decision card, and run its `user:` command only on the user's yes.
 4. A refused command: stop there, report that exact command and each one after it for the user, and go on. Never write the label another way.
 5. No label in the repository: the `**Risk:**` line stands alone; say so in one line and create no label.

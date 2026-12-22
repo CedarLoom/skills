@@ -28,7 +28,7 @@ const run = (args, { script = REFINE, pathEnv = '' } = {}) => {
 };
 // The risk label of an issue that carries `labels`, as standalone refine prints it.
 const label = (risk, labels, { repo = REPO_LABELS, issue = 'o/r#7', more = [], ...options } = {}) =>
-  run(['risk-label', body(risk), '--ticket', file({ labels }), '--repo-labels', file(repo), '--issue', issue, ...more], options);
+  run(['risk-label', body(risk), '--ticket', file({ labels }), '--repo-labels', file(repo), '--issue', issue, '--tracker', 'gh', ...more], options);
 
 test('each class sets its own label', () => {
   for (const risk of ['routine', 'elevated', 'critical']) {
@@ -60,6 +60,8 @@ test('a lower class is proposed to the user and never set', () => {
     'user: gh issue edit 7 -R o/r --add-label cl:risk:routine',
     'user: gh issue edit 7 -R o/r --remove-label cl:risk:critical',
   ]);
+  const only = label('routine', [{ name: 'cl:risk:critical' }], { repo: [{ name: 'cl:risk:critical' }] }).lines;
+  assert.deepEqual(only.slice(1), ['propose only: the Risk line says routine, below the label. Only the user lowers it, and the repository has no label cl:risk:routine.']);
   const both = label('routine', [{ name: 'cl:risk:elevated' }, { name: 'cl:risk:routine' }]).lines;
   assert.equal(both[0], 'risk label: cl:risk:elevated (already set), replaces cl:risk:routine');
   assert.equal(both[1], 'run: gh issue edit 7 -R o/r --remove-label cl:risk:routine');
@@ -67,7 +69,7 @@ test('a lower class is proposed to the user and never set', () => {
 
 test('without CedarLoom, a repository without the label, or one not read, keeps the Risk line alone', () => {
   const none = label('critical', [{ name: 'cl:risk:routine' }], { repo: [{ name: 'bug' }, { name: 'cl:risk:routine' }] });
-  assert.deepEqual(none, { status: 0, lines: ['risk label: none set, the Risk line stands alone: the repository has no label cl:risk:critical'], stderr: '' });
+  assert.deepEqual(none, { status: 0, lines: ['risk label: none set, the issue keeps cl:risk:routine: the repository has no label cl:risk:critical'], stderr: '' });
   assert.deepEqual(run(['risk-label', body('routine')]).lines, ['risk label: none set, the Risk line stands alone: the labels of the repository were not read (--repo-labels)']);
 });
 
@@ -78,6 +80,10 @@ test('a ticket whose labels cannot be read is refused, not taken as one without 
   const unread = run(['risk-label', body('routine'), '--issue', 'o/r#7']);
   assert.equal(unread.status, 2);
   assert.match(unread.stderr, /--issue needs --ticket/);
+  for (const list of [[{ number: 7 }], [], { issues: [] }]) assert.equal(run(['ready-check', body('routine'), '--ticket', file(list)]).status, 2);
+  const untold = run(['risk-label', body('routine'), '--ticket', file({ labels: [] }), '--issue', 'group/project#7']);
+  assert.equal(untold.status, 2);
+  assert.match(untold.stderr, /needs --tracker/, 'no guess at the host');
   assert.equal(label('routine', [], { issue: 'o/r#7;id' }).status, 2);
 });
 
@@ -85,7 +91,7 @@ test('each tracker gets its own command, with the full list where a write replac
   const lines = (issue, tracker, ticket) =>
     run(['risk-label', body('critical'), '--ticket', file(ticket), '--repo-labels', file(REPO_LABELS), '--issue', issue, ...(tracker ? ['--tracker', tracker] : [])]).lines.filter((l) => l.startsWith('run: '));
   const names = ['cl:risk:routine', "it's"];
-  assert.deepEqual(lines('g/s/p#7', null, { labels: names }), [
+  assert.deepEqual(lines('g/s/p#7', 'glab', { labels: names }), [
     'run: glab issue update 7 --repo g/s/p --label cl:risk:critical',
     'run: glab issue update 7 --repo g/s/p --unlabel cl:risk:routine',
   ]);
@@ -115,13 +121,15 @@ test('with CedarLoom active the prefix and the command are its own', { skip: pro
   writeFileSync(mock, `#!/bin/sh\nif [ "$1" = config ]; then echo '{"labels":{"risk":"acme:class"}}'; else echo '{"version":"1.0.0","features":{}}'; fi\n`);
   chmodSync(mock, 0o755);
   const args = ['risk-label', body('critical'), '--ticket', file({ labels: ['acme:class:elevated'] }), '--issue'];
-  assert.deepEqual(run([...args, 'o/r#7'], { pathEnv: dir }).lines.slice(0, 3), [
+  const listed = ['--repo-labels', file([{ name: 'acme:class:critical' }])];
+  assert.deepEqual(run([...args, 'o/r#7', ...listed], { pathEnv: dir }).lines.slice(0, 3), [
     'risk label: acme:class:critical, replaces acme:class:elevated',
     "run: cedarloom issue edit 'o/r#7' --add-label acme:class:critical",
     "run: cedarloom issue edit 'o/r#7' --remove-label acme:class:elevated",
   ]);
   assert.equal(run([...args, 'PROJ-7'], { pathEnv: dir }).lines[1], 'run: cedarloom issue edit PROJ-7 --add-label acme:class:critical');
-  assert.equal(run([...args, 'o/r#7', '--repo-labels', file(REPO_LABELS)], { pathEnv: dir }).lines[0], 'risk label: none set, the Risk line stands alone: the repository has no label acme:class:critical');
+  assert.match(run([...args, 'o/r#7'], { pathEnv: dir }).lines[0], /not read/, 'only Jira and Linear go without the list');
+  assert.equal(run([...args, 'o/r#7', '--repo-labels', file(REPO_LABELS)], { pathEnv: dir }).lines[0], 'risk label: none set, the issue keeps acme:class:elevated: the repository has no label acme:class:critical');
 });
 
 test('ready-check with the ticket warns of a missing or lower risk label and stays a check of the text', () => {
@@ -133,7 +141,7 @@ test('ready-check with the ticket warns of a missing or lower risk label and sta
 
 test('a backlog plan refuses a risk label, which the session writes itself', () => {
   const plan = (action) => ({ id: 'p1', repo: 'o/r', actions: [{ id: 'a1', issue: 7, updatedAt: '2026-12-01T09:00:00Z', ...action }] });
-  for (const action of [{ kind: 'labels', add: ['cl:risk:critical'] }, { kind: 'labels', remove: ['CL:risk:routine'] }, { kind: 'defer', label: 'cl:risk:routine' }]) {
+  for (const action of [{ kind: 'labels', add: ['cl:risk:critical'] }, { kind: 'labels', remove: ['CL:risk:routine'] }, { kind: 'defer', label: 'cl:risk:routine' }, { kind: 'labels', add: ['cl:risk:routine '] }, { kind: 'labels', add: ['"cl:risk:routine"'] }, { kind: 'labels', add: ['x; cl:risk:routine'] }]) {
     assert.throws(() => parsePlan(plan(action)), /a plan carries no risk label/);
   }
   assert.throws(() => parsePlan(plan({ kind: 'labels', add: ['acme:routine'] }), undefined, 'acme:'), /a plan carries no risk label/);

@@ -28,7 +28,7 @@ It verifies the issue is open without the session label (`labels.session`, `cl:s
 
 ## Risk Label
 
-`refine.mts risk-label` takes the label prefix from CedarLoom's config (`labels.risk`) and prints `cedarloom issue edit` commands. Its `--ticket` takes the JSON of `cedarloom issue view <ref> --json`; leave `--repo-labels` out where no tracker CLI lists them, as `cedarloom setup` creates the labels. Otherwise follow Risk label in `trackers.md`, before `cedarloom ready`.
+`refine.mts risk-label` takes the label prefix from CedarLoom's config (`labels.risk`) and prints `cedarloom issue edit` commands. Its `--ticket` takes the JSON of `cedarloom issue view <ref> --json`; only a `KEY-n` ticket goes without `--repo-labels`, as Jira and Linear list none here: there the configured name is taken as present. Otherwise follow Risk label in `trackers.md`, before `cedarloom ready`.
 
 ## Risk Floors and Away Mode
 
