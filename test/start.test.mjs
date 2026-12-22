@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
+import { detectCedarLoom } from '../lib/detect.mts';
 import { executable } from '../lib/git.mts';
 import { crossSpawn } from '../lib/start.mts';
 import { answering, fakeCli } from './fake-cli.mjs';
@@ -58,6 +59,15 @@ test('a batch file finds the programs it names in PATH, never in the current fol
   const start = crossSpawn();
   const r = start.spawnSync(join(dir, 'bin/outer.cmd'), [], { ...OPTIONS, cwd: join(dir, 'project'), env: { ...process.env, PATH: join(dir, 'bin') } });
   assert.equal(r.stdout.trim(), 'installed', r.stderr);
+});
+
+test('a cedarloom that does not start is named, not skipped silently', (t) => {
+  const dir = folder(t);
+  fakeCli(dir, 'cedarloom', '');
+  const { mock } = t.mock.method(process.stderr, 'write', () => true);
+  assert.equal(detectCedarLoom({ pathEnv: dir, cwd: join(dir, 'gone') }), null);
+  assert.equal(mock.callCount(), 1);
+  assert.match(mock.calls[0].arguments[0], /ENOENT; running without CedarLoom\n$/);
 });
 
 test('a copy of a skill without the package says so once and goes on without other CLIs', (t) => {

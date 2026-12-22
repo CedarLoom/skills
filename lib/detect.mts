@@ -91,6 +91,8 @@ function runCedarLoom(bin: string, args: readonly string[], options: DetectOptio
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
+    // A time limit is no fault to name; a CLI that did not start is.
+    if (result.error && (result.error as NodeJS.ErrnoException).code !== 'ETIMEDOUT') throw result.error;
     return result.error || result.status !== 0 || typeof result.stdout !== 'string' ? null : result.stdout;
   } catch (e) {
     process.stderr.write(`${(e as Error).message}; running without CedarLoom\n`);

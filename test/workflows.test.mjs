@@ -190,6 +190,8 @@ function pluginRef(base, { sha, tag, files }) {
     });
     return { ok: out.status === 0, log: out.stdout + out.stderr };
   };
+  const named = step('Check the names of the files');
+  if (!named.ok) return { refused: named.log };
   const made = step('Make the generated commit');
   assert.ok(made.ok, made.log);
   const commit = readFileSync(join(dir, 'out'), 'utf8').trim().replace('commit=', '');
@@ -240,7 +242,7 @@ test('release.yml commits the built files alone on the release commit and moves 
 
     const second = commit('v2');
     const refused = pluginRef(base, { sha: second, tag: 'p--v2', files: { ...files('v2'), 'README.md': 'changed by the build' } });
-    assert.match(refused.refused, /changes more than the start helpers: README\.md/);
+    assert.match(refused.refused, /holds more than the start helpers: README\.md/);
     assert.equal(at('stable'), plain);
     assert.equal(git(origin, 'tag'), '');
 

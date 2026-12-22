@@ -261,6 +261,12 @@ jobs:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           [ "$(sha256sum "$RUNNER_TEMP/plugin-files/plugin-files.tar" | cut -d' ' -f1)" = "$DIGEST" ] || { echo "::error::the files do not match the digest of the job build"; exit 1; }
+      # Before anything unpacks them: regular files alone, each a start helper or the package beside one.
+      - name: Check the names of the files
+        run: |
+          if tar -tvf "$RUNNER_TEMP/plugin-files/plugin-files.tar" | grep -v '^-'; then echo "::error::the build holds more than regular files"; exit 1; fi
+          outside=$(tar -tf "$RUNNER_TEMP/plugin-files/plugin-files.tar" | grep -Ev '^(skills/[a-z0-9-]+/scripts/)?lib/(start\.mts|cross-spawn\.cjs)$' || true)
+          [ -z "$outside" ] || { echo "::error::the build holds more than the start helpers: $outside"; exit 1; }
       - id: ref
         name: Make the generated commit
         run: |
@@ -289,8 +295,6 @@ jobs:
           [ "$(git rev-parse "$COMMIT^1")" = "$RELEASE_SHA" ] || { echo "::error::$COMMIT does not descend from $RELEASE_SHA"; exit 1; }
           changed=$(git diff --name-only "$RELEASE_SHA" "$COMMIT" | LC_ALL=C sort)
           [ "$changed" = "$(tar -tf "$RUNNER_TEMP/plugin-files/plugin-files.tar" | LC_ALL=C sort)" ] || { echo "::error::$COMMIT changes other files than the build: $changed"; exit 1; }
-          outside=$(grep -Ev '^(skills/[^/]+/scripts/)?lib/(start\.mts|cross-spawn\.cjs)$' <<< "$changed" || true)
-          [ -z "$outside" ] || { echo "::error::$COMMIT changes more than the start helpers: $outside"; exit 1; }
           while IFS= read -r file; do
             git show "$COMMIT:$file" | cmp - <(tar -xOf "$RUNNER_TEMP/plugin-files/plugin-files.tar" "$file") || { echo "::error::$file is not the built one"; exit 1; }
           done <<< "$changed"

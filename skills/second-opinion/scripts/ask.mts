@@ -172,7 +172,11 @@ function killGroup(child: ChildProcess): void {
   try {
     if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
     // Windows has no process groups: taskkill walks the tree down from the first process, so that one must still run.
-    else if (child.exitCode === null) spawnSync(join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 10_000, killSignal: 'SIGKILL', stdio: 'ignore' });
+    else if (child.exitCode === null && child.signalCode === null) {
+      spawnSync(join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 10_000, killSignal: 'SIGKILL', stdio: 'ignore' });
+      // Where taskkill failed, the first process still ends.
+      child.kill('SIGKILL');
+    }
   } catch (e) {
     // The group is gone already; macOS answers EPERM for one whose last process is ending.
     if (!['ESRCH', 'EPERM'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;

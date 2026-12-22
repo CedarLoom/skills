@@ -28,7 +28,8 @@ function standaloneEnv(root, extra = {}) {
   return {
     HOME: join(root, 'home'),
     PATH: emptyBin,
-    ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT } : {}),
+    // What Windows needs to find and start a batch file.
+    ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT, COMSPEC: process.env.COMSPEC } : {}),
     XDG_STATE_HOME: join(root, 'state'),
     XDG_CONFIG_HOME: join(root, 'config'),
     CLAUDE_CONFIG_DIR: join(root, 'claude'),
