@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { devNull, tmpdir } from 'node:os';
+import { chmodSync, closeSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { GIT, NO_FSMONITOR, executable, gitArgs, gitAtOrAbove, gitEnv, gitOptions, isIgnored, repoFiles, trackedAt } from '../lib/git.mts';
+import { GIT, NO_FSMONITOR, executable, gitArgs, gitAtOrAbove, gitEnv, gitOptions, isIgnored, openNoFollow, repoFiles, startable, trackedAt } from '../lib/git.mts';
 
 function makeTempGitRepo() {
   assert.ok(GIT, 'system git must be available for git helper tests');
   const dir = mkdtempSync(join(tmpdir(), 'skills-git-test-'));
-  const isolatedEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull };
+  const isolatedEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
   const git = (...args) => execFileSync(
     GIT,
-    [...NO_FSMONITOR, '-c', `core.hooksPath=${devNull}`, '-C', dir, ...args],
+    [...NO_FSMONITOR, '-c', 'core.hooksPath=/dev/null', '-C', dir, ...args],
     { ...gitOptions(isolatedEnv), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
   );
   git('init', '-q');
@@ -65,7 +65,9 @@ test('executable resolves executable files in absolute PATH directories and igno
   try {
     const binDir = join(dir, 'bin');
     mkdirSync(binDir);
-    const tool = join(binDir, 'demo-tool');
+    // Windows starts programs by extension, the other systems by mode.
+    const program = process.env.PATHEXT ? '.EXE' : '';
+    const tool = join(binDir, `demo-tool${program}`);
     writeFileSync(tool, '#!/bin/sh\necho ok\n');
     chmodSync(tool, 0o755);
 
@@ -77,6 +79,44 @@ test('executable resolves executable files in absolute PATH directories and igno
     assert.equal(executable('not-exec', binDir), undefined);
     assert.equal(executable('missing-tool', binDir), undefined);
     assert.equal(executable('../demo-tool', binDir), undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('where PATHEXT lists extensions, executable takes a file with one of them, and startable refuses a batch file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-pathext-test-'));
+  const { PATHEXT } = process.env;
+  try {
+    // What npm installs for a CLI on Windows: a shell script and a batch file.
+    for (const name of ['demo-tool', 'demo-tool.CMD', 'script-only', 'real.EXE']) writeFileSync(join(dir, name), '', { mode: 0o755 });
+    process.env.PATHEXT = ['.EXE', '.CMD'].join(delimiter);
+    assert.equal(executable('demo-tool', dir), join(dir, 'demo-tool.CMD'));
+    assert.equal(executable('script-only', dir), undefined);
+    assert.equal(startable(executable('real', dir)), join(dir, 'real.EXE'));
+    for (const file of ['C:\\npm\\az.cmd', join(dir, 'demo-tool.CMD'), 'old.bat']) assert.throws(() => startable(file), /is a batch file, which these scripts cannot start yet/);
+  } finally {
+    if (PATHEXT === undefined) delete process.env.PATHEXT;
+    else process.env.PATHEXT = PATHEXT;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('openNoFollow opens a file and refuses a link', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-nofollow-test-'));
+  try {
+    writeFileSync(join(dir, 'file.txt'), 'text');
+    symlinkSync(join(dir, 'file.txt'), join(dir, 'link.txt'));
+    const fd = openNoFollow(join(dir, 'file.txt'), constants.O_RDONLY);
+    assert.equal(readFileSync(fd, 'utf8'), 'text');
+    closeSync(fd);
+    assert.throws(() => openNoFollow(join(dir, 'link.txt'), constants.O_RDONLY), { code: 'ELOOP' });
+    assert.throws(() => openNoFollow(join(dir, 'gone.txt'), constants.O_RDONLY), { code: 'ENOENT' });
+    symlinkSync(join(dir, 'gone.txt'), join(dir, 'dangling.txt'));
+    for (const flags of [constants.O_RDONLY, constants.O_WRONLY | constants.O_CREAT]) {
+      assert.throws(() => openNoFollow(join(dir, 'dangling.txt'), flags), { code: 'ELOOP' });
+    }
+    assert.throws(() => openNoFollow(join(dir, 'gone.txt'), constants.O_RDONLY), { code: 'ENOENT' }, 'the refused link created its target');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

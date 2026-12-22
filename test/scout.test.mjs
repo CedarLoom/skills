@@ -165,7 +165,7 @@ test('run lists each dependency, action, image and program no source covers, fro
     ].join('\n'));
 
     const out = JSON.parse(run(worktree));
-    assert.equal(out.folder, join(realpathSync(root), '.cedarloom/scout'));
+    assert.equal(out.folder, join(realpathSync.native(root), '.cedarloom/scout'));
     assert.deepEqual(out.sources.map((s) => [s.id, s.required]), [['typescript-eslint', true], ['gh-docs', false], ['gh', true], ['checkout', true], ['docusaurus', true], ['chartjs', false], ['cobra-releases', true]]);
     assert.deepEqual(out.missing.map((i) => `${i.kind} ${i.name}`).sort(), [
       'action github/codeql-action',
@@ -246,7 +246,7 @@ test('scout.mts CLI --help and standalone run work without cedarloom on PATH', (
     const res = runScoutCli(SCOUT_SCRIPT, [], repoDir);
     assert.equal(res.status, 0, res.stderr);
     const out = JSON.parse(res.stdout);
-    assert.equal(out.folder, join(realpathSync(repoDir), '.cedarloom/scout'));
+    assert.equal(out.folder, join(realpathSync.native(repoDir), '.cedarloom/scout'));
     assert.deepEqual(out.sources, []);
     assert.deepEqual(out.watch, []);
     assert.deepEqual(out.skipped, []);
@@ -279,7 +279,7 @@ test('isolated copied skill folder runs scout.mts --help and standalone scan wit
     const runRes = runScoutCli(isolatedScript, [], repoDir);
     assert.equal(runRes.status, 0, runRes.stderr);
     const out = JSON.parse(runRes.stdout);
-    assert.equal(out.folder, join(realpathSync(repoDir), '.cedarloom/scout'));
+    assert.equal(out.folder, join(realpathSync.native(repoDir), '.cedarloom/scout'));
     assert.deepEqual(out.missing, [{ kind: 'dependency', name: 'serde', file: 'Cargo.toml' }]);
   });
 });

@@ -27,7 +27,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { detectCedarLoom, hasFeature } from './lib/detect.mts';
-import { GIT, gitOptions, NO_FSMONITOR } from './lib/git.mts';
+import { GIT, gitOptions, NO_FSMONITOR, openNoFollow } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'] as const;
@@ -575,8 +575,7 @@ function walkRegularFiles(dir: string, rel = ''): string[] {
 async function* readRegularLines(file: string): AsyncGenerator<string> {
   let fd: number;
   try {
-    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-    fd = openSync(file, flags);
+    fd = openNoFollow(file, constants.O_RDONLY);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code) return;
     throw error;

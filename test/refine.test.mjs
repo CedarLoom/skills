@@ -231,7 +231,9 @@ test('isolated copy of refine skill runs standalone without repository lib/ or c
   });
 });
 
-test('detectMode activates cedarloom mode with a mock cedarloom binary and falls back on error', { skip: process.platform === 'win32' }, () => {
+// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
+const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
+test('detectMode activates cedarloom mode with a mock cedarloom binary and falls back on error', fakeCli, () => {
   withTempDir('refine-mock-cl-', (binDir) => {
     const mock = join(binDir, 'cedarloom');
     writeFileSync(

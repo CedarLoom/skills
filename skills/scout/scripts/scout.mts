@@ -3,10 +3,10 @@
 // Usage, from a clone of the repository or one of its worktrees: node scout.mts
 // Exit 0 ok, 1 refused (a bare clone, a link, tracked files, a folder git does not ignore), 2 a bad line in sources.md, 3 any other failure.
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
-import { gitArgs, gitOptions } from './lib/git.mts';
+import { gitArgs, gitOptions, openNoFollow } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
 
@@ -83,7 +83,7 @@ const SPAWNS = /^(spawn|spawnsync|exec|execsync|execfile|execfilesync|execa|exec
 type ManifestKind = 'package' | 'requirements' | 'pyproject' | 'gomod' | 'cargo' | 'gemfile' | 'action';
 type ContentKind = 'dockerfile' | 'devcontainer' | 'compose' | 'source';
 
-// One owner for path rules so missing() skips non-matching files before openSync without drifting from items().
+// One owner for path rules so missing() skips non-matching files before opening them without drifting from items().
 function classify(path: string): [ManifestKind | undefined, ContentKind | undefined] | undefined {
   // Test fixtures declare what the tests need, not what the project builds on.
   if (/(^|\/)(tests?|__tests__|fixtures?)\//.test(path) || /[._-](test|spec)\.[^.]+$/.test(path)) return undefined;
@@ -205,7 +205,7 @@ function missing(checkout: string, files: string[], { sources, skipped }: Source
     // and a file over 1 MB is generated or vendored.
     let fd: number;
     try {
-      fd = openSync(join(checkout, file), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      fd = openNoFollow(join(checkout, file), constants.O_RDONLY);
     } catch (e) {
       if (['ELOOP', 'ENOENT', 'EISDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) continue;
       throw e;
@@ -240,7 +240,7 @@ export function run(cwd: string): string {
   const file = join(folder, 'sources.md');
   let fd: number | undefined;
   try {
-    fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    fd = openNoFollow(file, constants.O_RDONLY);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }

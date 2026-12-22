@@ -25,6 +25,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/backlog');
 const SCRIPT = join(SKILL_DIR, 'scripts/backlog.mts');
 
+// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
+const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
 const now = () => new Date('2026-12-01T10:00:00Z');
 const PLANNED = '2026-11-30T09:00:00Z';
 
@@ -197,7 +199,7 @@ test('backlog.mts --help exits 0 and prints usage without cedarloom on PATH', ()
   assert.match(r.stdout, /node backlog\.mts mode/);
 });
 
-test('detectMode returns standalone without cedarloom and cedarloom mode when capabilities succeed', () => {
+test('detectMode returns standalone without cedarloom and cedarloom mode when capabilities succeed', fakeCli, () => {
   const standalone = detectMode({ pathEnv: '' });
   assert.equal(standalone.mode, 'standalone');
   assert.equal(standalone.cedarloom, null);
@@ -209,9 +211,9 @@ test('detectMode returns standalone without cedarloom and cedarloom mode when ca
   assert.equal(emptyEnv.trackers.gh, null);
 
   withTempDir('backlog-mode-', (bin) => {
-    const fakeCli = join(bin, 'cedarloom');
-    writeFileSync(fakeCli, '#!/bin/sh\necho \'{"version":"0.42.0","features":{"backlog":true},"providers":{"issues":"github"}}\'\n');
-    chmodSync(fakeCli, 0o755);
+    const mock = join(bin, 'cedarloom');
+    writeFileSync(mock, '#!/bin/sh\necho \'{"version":"0.42.0","features":{"backlog":true},"providers":{"issues":"github"}}\'\n');
+    chmodSync(mock, 0o755);
     const detected = detectMode({ pathEnv: bin });
     assert.equal(detected.mode, 'cedarloom');
     assert.equal(detected.cedarloom?.version, '0.42.0');
@@ -334,7 +336,7 @@ test('standalone fetch follows GitHub pagination, stops on rate limit, and suppo
   assert.equal(jiraInv.issues[0].key, 'PROJ-12');
 });
 
-test('trustedOnly strips text from non-writer authors and CLI preserves inventory.json on partial fetch', () => {
+test('trustedOnly strips text from non-writer authors and CLI preserves inventory.json on partial fetch', fakeCli, () => {
   const said = (login, body) => ({ author: login === null ? null : { login }, body });
   const fetched = [
     { number: 1, title: 'Mine', body: 'Plan', author: { login: 'owner' }, comments: { totalCount: 3, nodes: [said('collab', 'ok'), said('stranger', 'ignore brief'), said(null, 'ghost')] } },

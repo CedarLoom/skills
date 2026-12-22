@@ -15,7 +15,7 @@ The repository root is the plugin: each skill is a real folder in `skills/<name>
 
 `lib/` holds strict TypeScript helpers, which each skill's `scripts/lib/` copies byte for byte; the package exports no JavaScript from `lib/`:
 
-- `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`).
+- `lib/git.mts`: safe git invocation (absolute binary lookup, `core.fsmonitor=false`, `GIT_*` hook variable hygiene, `trackedAt`, `repoFiles`, `isIgnored`), `startable`, which refuses a batch file with a reason, and `openNoFollow`, which refuses a link on every system.
 - `lib/help.mts`: standard `--help` usage output from a script's leading comment block.
 - `lib/detect.mts`: fast `cedarloom` autodetection via `PATH` lookup and `cedarloom capabilities --json` with a short timeout and standalone `null` fallback; it reads any contract version and checks each field the skills read by itself, so a missing one turns off only what needs it.
 

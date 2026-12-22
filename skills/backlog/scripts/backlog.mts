@@ -9,12 +9,12 @@
 //        node backlog.mts --help
 // Exit 0 ok, 1 refused, incomplete fetch, rate limit, skipped/failed apply, spec rewrite or failed ready-check, 2 bad input, 3 unexpected failure.
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { detectMode } from './lib/detect.mts';
-import { executable, gitArgs, gitOptions } from './lib/git.mts';
+import { executable, gitArgs, gitOptions, openNoFollow, startable } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 import { RISK_LABEL_USAGE, formatCommand, labelCall, namesRiskLabel, normalizeLabels, riskLabelCommand, riskPrefix, ticketLabels } from './lib/labels.mts';
 import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
@@ -262,7 +262,7 @@ function realRunner(program: string, args: readonly string[], input?: string): s
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  return execFileSync(bin, [...args], {
+  return execFileSync(startable(bin), [...args], {
     encoding: 'utf8',
     ...(input !== undefined ? { input } : {}),
     maxBuffer: 1 << 28,
@@ -1567,7 +1567,7 @@ const git = (root: string, ...args: string[]): string =>
 function readRegularNoFollow(path: string): string | null {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    fd = openNoFollow(path, constants.O_RDONLY);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return null;

@@ -2,9 +2,9 @@
 // Token budget for instruction files and docs: estimated tokens per file, protected spans, cuts by line range, dead references.
 // Usage: node token-budget.mts <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
 import { createHash } from 'node:crypto';
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, ftruncateSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
-import { isIgnored, repoFiles } from './lib/git.mts';
+import { isIgnored, openNoFollow, repoFiles } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
@@ -116,8 +116,6 @@ function globMatcher(glob: string) {
   };
 }
 
-const NOFOLLOW = constants.O_NOFOLLOW || 0;
-
 // The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file. Never read through
 // a link at the config or its folder, for the reason saveConfig gives.
 export function loadConfig(root: string) {
@@ -149,12 +147,13 @@ function saveConfig(root: string, raw: RawConfig) {
   if (realDir !== join(realpathSync(root), dirname(CONFIG))) throw new Error(`${dirname(CONFIG)}: a symlink or in a symlinked folder: not written`);
   let fd: number;
   try {
-    fd = openSync(join(realDir, basename(CONFIG)), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NOFOLLOW, 0o644);
+    fd = openNoFollow(join(realDir, basename(CONFIG)), constants.O_WRONLY | constants.O_CREAT, 0o644);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ELOOP') throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not written`);
     throw e;
   }
-  try { writeFileSync(fd, `${JSON.stringify(raw, null, 2)}\n`); } finally { closeSync(fd); }
+  // Cut once the open file is known to be no link.
+  try { ftruncateSync(fd); writeFileSync(fd, `${JSON.stringify(raw, null, 2)}\n`); } finally { closeSync(fd); }
 }
 
 // Whether `path` resolves, links followed, to a regular file of the repository: a tracked link can point anywhere, a FIFO would hang the read.
@@ -770,7 +769,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
     for (const [file, text] of Object.entries(p.contents)) {
       let fd: number;
       try {
-        fd = openSync(join(root, file), constants.O_WRONLY | constants.O_TRUNC | NOFOLLOW);
+        fd = openNoFollow(join(root, file), constants.O_WRONLY);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'ELOOP') {
           print(`error: ${file}: a symlink or in a symlinked folder: cut the file it points to`);
@@ -778,7 +777,8 @@ export function run(argv: string[], print: (line: string) => void = console.log)
         }
         throw e;
       }
-      try { writeFileSync(fd, text); } finally { closeSync(fd); }
+      // Windows opens no existing file with O_TRUNC alone.
+      try { ftruncateSync(fd); writeFileSync(fd, text); } finally { closeSync(fd); }
     }
     print(`${p.rows.length} cuts written; run check`);
     return 0;
