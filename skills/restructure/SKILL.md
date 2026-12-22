@@ -1,6 +1,6 @@
 ---
 name: restructure
-description: "Restructures a codebase to a layered target: maps modules and import cycles, writes the target layout, files the work as refined issues in build order and builds them as reviewable pull requests, moves before behavior changes. Use when asked to reorganize or modularize a repository."
+description: "Restructures a codebase into layers: maps it, plans the target, files the issues and builds them as pull requests."
 disable-model-invocation: true
 argument-hint: "[map | plan | file | build] [<scope path>] [--plan <plan file>]"
 metadata:
@@ -20,7 +20,7 @@ From $ARGUMENTS (Codex: the text after the skill name): the phase (`map`, `plan`
 ## Map
 
 1. Components: packages, top folders by the build and import graph, entry points (hooks, scripts run by path, binaries), public contracts (exports, CLI, config and file formats, plugin manifests), generated and vendored content (listed, left out).
-2. Import graph between components with `dependency-cruiser`, installed and run as the `maintain` skill's `references/tools.md` says (a scratch folder outside the repository, its pinned version, a rules file with `no-circular`; without a rules file it reports no cycle). Without the `maintain` skill: its newest release at least 3 days old, the same way. Other stacks: the language's module listing. List every cycle with its path and the imports that make it (file and line).
+2. Import graph between components with `dependency-cruiser`, installed and run as `<skill folder>/../maintain/references/tools.md` says (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`; a scratch folder outside the repository, its pinned version, a rules file with `no-circular`; without a rules file it reports no cycle). Without that file: its newest release at least 3 days old, the same way. Other stacks: the language's module listing. List every cycle with its path and the imports that make it (file and line).
 3. Seams: files over a size limit (800 lines unless the project sets one), one fact kept in several places (lists, constants, enums), `if` chains on a vendor or kind name across modules, modules a higher layer imports only for a leaf helper.
 4. Constraints: the project's instruction files, decision records and CI checks that pin the layout; open pull requests that touch the files (a move rebases them).
 5. Known findings handed in: verify each on the current commit and give it a verdict (holds, changed, gone) with its evidence.
@@ -46,7 +46,7 @@ The layers hold only while CI enforces them. The plan names the check; the first
 
 ## File
 
-One issue per coherent change, in build order, with Goal, Why (file and line), Done when items with a check command each, risk class and size as the `refine` skill defines them (without it: S, M or L, L when the parts touch the same files or cannot ship alone). No tiny tickets. Fold into an existing open issue where one fits; link related ones instead of duplicating them. Each issue names the issues it waits for (the tracker's blocked-by link where it has one). Write each issue's number into the plan file. Order:
+One issue per coherent change, in build order, with Goal, Why (file and line), Done when items with a check command each, risk class and size as step 4 of `<skill folder>/../refine/SKILL.md` defines them (without that file: S, M or L, L when the parts touch the same files or cannot ship alone). No tiny tickets. Fold into an existing open issue where one fits; link related ones instead of duplicating them. Each issue names the issues it waits for (the tracker's blocked-by link where it has one). Write each issue's number into the plan file. Order:
 
 1. The safety net: type checking and tests over every file the moves touch.
 2. Leaf moves that break cycles, together with the layer check that proves them. Where moving a whole file keeps a cycle, the move extracts the leaf helper the other side imports into its own module, its body unchanged; a new package or build target the moves land in is scaffolded in the same issue, before the first move into it.

@@ -223,6 +223,10 @@ test('lintSkill validates Agent Skills layout, front matter, references, openai.
     const ok = lintSkill(skillDir);
     assert.deepEqual(ok.errors, []);
 
+    // A user-only skill needs no trigger sentence, as no model reads its description to pick it.
+    writeFileSync(join(skillDir, 'SKILL.md'), '---\nname: demo-skill\ndescription: "Runs a demo check."\ndisable-model-invocation: true\n---\n# Demo\n\nSee [guide](references/guide.md).\n');
+    assert.deepEqual(lintSkill(skillDir).errors, [`${join(skillDir, 'agents/openai.yaml')}: needs policy.allow_implicit_invocation: false`]);
+
     // Add a disallowed file and break description to confirm errors trigger.
     writeFileSync(join(skillDir, 'extra.txt'), 'nope');
     writeFileSync(join(skillDir, 'SKILL.md'), '---\nname: wrong\ndescription: "Helps you do things."\n---\n# Demo\n');

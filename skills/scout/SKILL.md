@@ -1,6 +1,7 @@
 ---
 name: scout
-description: "Reports upstream changes in a repository's tools and dependencies. Use when asked to scout releases, weekly, or before planning."
+description: "Reports upstream changes in a repository's tools and dependencies."
+disable-model-invocation: true
 metadata:
   writes: "The source list, the last-seen state and one report per run in `.cedarloom/scout/`, kept out of git by its line in `.git/info/exclude`. Issues only on the user's word. No install, upgrade or setting change."
 ---

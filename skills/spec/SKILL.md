@@ -1,6 +1,7 @@
 ---
 name: spec
-description: "Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. Use when a task's goal, scope or risk is open."
+description: "Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance."
+disable-model-invocation: true
 argument-hint: "<task, or the path of a spec to revise>"
 metadata:
   writes: "One spec file outside the repository; nothing inside the repository."
