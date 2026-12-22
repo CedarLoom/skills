@@ -12,7 +12,7 @@ interface CedarLoomCapabilities {
   readonly [key: string]: unknown;
 }
 
-interface DetectOptions {
+export interface DetectOptions {
   readonly pathEnv?: string | undefined;
   readonly cwd?: string | undefined;
   readonly timeoutMs?: number | undefined;
@@ -77,17 +77,11 @@ export function findCedarLoom(pathEnv: string | undefined = process.env['PATH'])
   return executable('cedarloom', pathEnv);
 }
 
-// Detect CedarLoom capabilities via `cedarloom capabilities --json`.
-// Returns null if `cedarloom` is missing from PATH, exits non-zero or times out, and also for output that is no JSON object,
-// after one line on stderr.
-export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilities | null {
-  const pathEnv = options.pathEnv ?? (options.env !== undefined ? options.env['PATH'] : process.env['PATH']);
-  const bin = findCedarLoom(pathEnv);
-  if (!bin) return null;
-
+// Runs the CLI: its stdout, or null on a failure, a nonzero exit or a timeout.
+function runCedarLoom(bin: string, args: readonly string[], options: DetectOptions): string | null {
   const env = options.env ?? process.env;
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const result = spawnSync(bin, ['capabilities', '--json'], {
+  const result = spawnSync(bin, [...args], {
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
     env,
     encoding: 'utf8',
@@ -97,13 +91,32 @@ export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilit
     stdio: ['ignore', 'pipe', 'ignore'],
   });
 
-  if (result.error || result.status !== 0 || typeof result.stdout !== 'string') return null;
-  const parsed = parseObject(result.stdout);
+  return result.error || result.status !== 0 || typeof result.stdout !== 'string' ? null : result.stdout;
+}
+
+// Detect CedarLoom capabilities via `cedarloom capabilities --json`.
+// Returns null if `cedarloom` is missing from PATH, exits non-zero or times out, and also for output that is no JSON object,
+// after one line on stderr.
+export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilities | null {
+  const pathEnv = options.pathEnv ?? (options.env !== undefined ? options.env['PATH'] : process.env['PATH']);
+  const bin = findCedarLoom(pathEnv);
+  if (!bin) return null;
+
+  const stdout = runCedarLoom(bin, ['capabilities', '--json'], options);
+  if (stdout === null) return null;
+  const parsed = parseObject(stdout);
   if (parsed === null) {
     warn('output refused (not a JSON object), running without CedarLoom');
     return null;
   }
   return readCapabilities(parsed, options.reads ?? []);
+}
+
+// The JSON object another `cedarloom` command prints, or null where it prints none.
+export function cedarLoomJson(args: readonly string[], options: DetectOptions = {}): Record<string, unknown> | null {
+  const bin = findCedarLoom(options.pathEnv ?? (options.env !== undefined ? options.env['PATH'] : process.env['PATH']));
+  const stdout = bin ? runCedarLoom(bin, args, options) : null;
+  return stdout === null ? null : parseObject(stdout);
 }
 
 // Whether detected capabilities report a given feature name.

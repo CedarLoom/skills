@@ -7,13 +7,14 @@ Every skill runs standalone with Node.js built-ins and zero external runtime dep
 | `research` | Researches a question or items, citing a source and a confidence per claim. |
 | `scout` | Reports upstream changes in a repository's tools and dependencies. |
 | `kaizen` | Summarizes recent local session history, ranks mishap log causes and proposes improvements for the user to decide. On Claude Code, Codex and Antigravity, a SessionStart hook tells each session how to record mishaps. |
-| `refine` | Refines one ticket into a ready spec with Goal, Done when checks, risk class and size S, M or L across gh, glab, tea, fj, az, acli or pasted text; `refine split` splits an L ticket on request. |
+| `refine` | Refines one ticket into a ready spec with Goal, Done when checks, risk class with its label, and size S, M or L across gh, glab, tea, fj, az, acli or pasted text; `refine split` splits an L ticket on request. |
 | `spec` | Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. |
 | `shape` | Plans and refines one or more goals using composable checklist templates, then renders settled decisions and open questions in one bulk text. |
 | `backlog` | Cleans up an issue backlog on evidence across gh, glab, tea, fj, az, acli or pasted exports: verifies issues against code and releases, maps duplicates and dependencies, refines specs and applies approved changes. |
 | `audit` | Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. |
 | `maintain` | Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI, forge settings and docs, or a review of every file and feature. The forge is where your code is hosted and its rules live (GitHub, GitLab, Gitea, Forgejo or Azure DevOps). It starts on a clean working tree. |
 | `restructure` | Restructures a codebase to a layered target: maps modules and import cycles, writes the target layout, files the work as refined issues in build order and builds them as reviewable pull requests, moves before behavior changes. |
+| `revive` | Checks whether an old pull request or branch is still needed and gives one verdict with evidence: update, rework or close. An update brings in the default branch in a separate worktree and pushes to that branch alone; rework and close change nothing. Only you start it, and it never merges or closes. |
 | `second-opinion` | Asks models of several vendors the same question through their agent CLIs (Claude Code, Codex, Antigravity, OpenCode), read-only and side by side, and compares the answers: verdict, agreement, differences and what stays open. It sends the question and copies of the files you name to those vendors. Only you start it. |
 
 ## Use

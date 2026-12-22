@@ -1,32 +1,39 @@
-// Standalone single-ticket refinement helper: ready-check validator and CedarLoom mode detector.
-// Usage: node refine.mts ready-check <file> [--json]
+// Standalone single-ticket refinement helper: ready-check validator, risk label and CedarLoom mode detector.
+// Usage: node refine.mts ready-check <file> [--ticket <json file>] [--json]
+//        node refine.mts risk-label <body file> [--ticket <json file>] [--repo-labels <json file>] [--issue <owner/repo#n | KEY-n>] [--tracker <name>]
 //        node refine.mts mode [--json]
 //        node refine.mts --help
+// --ticket and --repo-labels: the JSON the tracker prints for the ticket and for the labels of its repository.
+// risk-label prints the label and the commands that set it, and runs none.
 // Exit 0 ok, 1 validation failed, 2 usage or input error.
 import { parseArgs } from 'node:util';
 import { detectMode } from './lib/detect.mts';
 import { help, isMain } from './lib/help.mts';
+import { riskLabelCommand, riskLabelWarnings } from './lib/labels.mts';
 import { BadInput, readyCommand, shown } from './lib/ready-check.mts';
 
 function runCli(argv: readonly string[]): number {
   const [sub, ...rest] = argv;
   if (!sub) {
-    console.error('usage: node refine.mts <ready-check|mode> ... (run with --help for details)');
+    console.error('usage: node refine.mts <ready-check|risk-label|mode> ... (run with --help for details)');
     return 2;
   }
 
   if (sub === 'ready-check') {
     const parsed = parseArgs({
       args: [...rest],
-      options: { json: { type: 'boolean', default: false } },
+      options: { json: { type: 'boolean', default: false }, ticket: { type: 'string' } },
       allowPositionals: true,
     });
     const file = parsed.positionals[0];
     if (!file || parsed.positionals.length > 1) {
-      throw new BadInput('usage: node refine.mts ready-check <file> [--json]');
+      throw new BadInput('usage: node refine.mts ready-check <file> [--ticket <json file>] [--json]');
     }
-    return readyCommand(file, parsed.values.json, console.log);
+    const { ticket } = parsed.values;
+    return readyCommand(file, parsed.values.json, console.log, ticket === undefined ? undefined : (risk) => riskLabelWarnings(risk, ticket));
   }
+
+  if (sub === 'risk-label') return riskLabelCommand(rest, console.log);
 
   if (sub === 'mode') {
     const parsed = parseArgs({
@@ -49,7 +56,7 @@ function runCli(argv: readonly string[]): number {
     return 0;
   }
 
-  throw new BadInput(`unknown subcommand ${shown(sub)}: expected ready-check or mode`);
+  throw new BadInput(`unknown subcommand ${shown(sub)}: expected ready-check, risk-label or mode`);
 }
 
 if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {

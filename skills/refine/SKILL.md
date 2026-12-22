@@ -1,6 +1,6 @@
 ---
 name: refine
-description: "Refines one ticket into a ready spec with Goal, Done when checks, risk class and size S, M or L across gh, glab, tea, fj, az, acli or pasted text; `refine split` splits an L ticket on request. Use when preparing one issue or ticket before work starts."
+description: "Refines one ticket into a ready spec with Goal, Done when checks, risk class with its label, and size S, M or L across gh, glab, tea, fj, az, acli or pasted text; `refine split` splits an L ticket on request. Use when preparing one issue or ticket before work starts."
 argument-hint: "[split] <ticket URL, owner/repo#n, KEY-n, or pasted text>"
 metadata:
   writes: "No repository edits. Writes to the issue tracker only after explicit user approval."
@@ -32,11 +32,11 @@ When CedarLoom is active (`CedarLoom: active` in session context, `CEDARLOOM_ACT
    - `**Goal:**` the desired outcome in one to three sentences.
    - `**Why:**` (optional) the problem or reason now.
    - `**Done when:**` observable items, each ending with `` Check: `<command>` `` in a code span. Every check must be fast, runnable, fail before the work is done, and pass once the goal holds.
-   - `**Risk:**` `<routine|elevated|critical> (<reason>)` by the risk classes of the `spec` skill (its risk-classes.md); keep a class the ticket or user gives, or raise it.
+   - `**Risk:**` `<routine|elevated|critical> (<reason>)` by the risk classes of the `spec` skill (its risk-classes.md); keep a class the ticket (its risk label included) or user gives, or raise it.
    - `**Size:**` `S`, `M` or `L`; aim for `M`: related small changes in the same area or files are one ticket, since each ticket costs a full review, CI run and merge. `L` is one coherent change whose parts touch the same files or cannot ship alone. A change that would pass 80 changed files (100 is the hard bound, generated screenshot baselines not counted) must be split. When an `L` ticket also has independent deliverables, say so and propose the split (the parts and their `blocked-by` edges); write no split tickets.
    - `**Not in scope:**` what stays out.
    - `**Links:**` related issues, pull requests, plans, or docs with what each is.
-5. **Run ready-check.** Write the draft to a temporary file outside the repository and run `refine ready-check <file>`. Fix every reported problem until it exits 0.
-6. **Preview and apply on approval.** Present the refined draft (for an `L` ticket, with its proposed split), any assumptions or defaults taken, and the exact write commands from [references/trackers.md](references/trackers.md).
+5. **Run ready-check.** Write the draft to a temporary file outside the repository and run `refine ready-check <file>`. Fix every reported problem until it exits 0. With the ticket's JSON as `--ticket <json file>` it also warns of a missing risk label or one below the `**Risk:**` line; step 6 sets it.
+6. **Preview and apply on approval.** Present the refined draft (for an `L` ticket, with its proposed split), the risk label `refine risk-label` prints, any assumptions or defaults taken, and the exact write commands from [references/trackers.md](references/trackers.md).
    - Pasted text: stop after showing the verified spec (and the proposed split if `L`).
-   - Tracker ticket: apply edits and `blocked-by` links only after explicit user approval, passing bodies via file or stdin rather than shell interpolation. Re-read the updated ticket to confirm the write succeeded.
+   - Tracker ticket: apply edits, the [risk label](references/trackers.md#risk-label) and `blocked-by` links only after explicit user approval, passing bodies via file or stdin rather than shell interpolation. Re-read the updated ticket to confirm the write succeeded.
