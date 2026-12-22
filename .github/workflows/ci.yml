@@ -34,45 +34,8 @@ jobs:
     with:
       languages: '["actions", "javascript-typescript"]'
       queries: security-and-quality
-  # REUSE, the core checks and import boundary, and the plugin validation in one runner: one checkout and one Node.js
-  # setup instead of two.
-  checks:
-    if: ${{ github.event_name != 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      LC_ALL: C.UTF-8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # mirror.gcr.io avoids Docker Hub rate limits; the image trusts git only at /data.
-      - name: REUSE
-        run: docker run --rm -v "$PWD":/data:ro -w /data mirror.gcr.io/fsfe/reuse@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 lint # 6.3.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      - name: Install TypeScript toolchain
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Core checks and import boundary
-        run: |
-          node .github/scripts/check.mjs --only core
-          node .github/scripts/check.mjs --only imports
-      - name: Install Claude Code
-        working-directory: .github/claude-code
-        # No install scripts: put the runner platform binary directory on PATH directly.
-        run: npm ci --ignore-scripts --no-audit --no-fund && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
-      - name: Validate plugins, schemas and marketplaces
-        run: |
-          claude plugin validate .
-          node .github/scripts/check.mjs --only manifests
-      - name: Validation fixtures
-        run: node --test .github/scripts/plugin-validate.test.mjs
-      - name: Install the plugin into an empty config
-        run: node --test .github/scripts/plugin-install.test.mjs
-
+  # The unit tests on each Node.js version; the newest leg also runs REUSE, the core checks, the plugin validation and the
+  # pack smoke test, so they share its checkout and setup.
   tests:
     if: ${{ github.event_name != 'push' }}
     strategy:
@@ -82,9 +45,11 @@ jobs:
         # a pull request runs the newest Node.js only; the merge queue and the weekly run run both
         node: ${{ fromJSON(github.event_name == 'pull_request' && '["26.13.0"]' || '["26.13.0", "22.18.0"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      LC_ALL: C.UTF-8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,23 +62,34 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Unit tests without cedarloom on PATH
         run: node --test test/*.test.mjs
-
-  pack:
-    if: ${{ github.event_name != 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      - name: Install TypeScript toolchain
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Pack dry-run and tarball smoke test
+      # None depends on the Node.js version: the newest leg runs them, every leg runs the unit tests.
+      # mirror.gcr.io avoids Docker Hub rate limits; the image trusts git only at /data.
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: REUSE
+        run: docker run --rm -v "$PWD":/data:ro -w /data mirror.gcr.io/fsfe/reuse@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 lint # 6.3.0
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: Core checks and import boundary
+        run: |
+          node .github/scripts/check.mjs --only core
+          node .github/scripts/check.mjs --only imports
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: Install Claude Code
+        working-directory: .github/claude-code
+        # No install scripts: put the runner platform binary directory on PATH directly.
+        run: npm ci --ignore-scripts --no-audit --no-fund && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: Validate plugins, schemas and marketplaces
+        run: |
+          claude plugin validate .
+          node .github/scripts/check.mjs --only manifests
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: Validation fixtures
+        run: node --test .github/scripts/plugin-validate.test.mjs
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: Install the plugin into an empty config
+        run: node --test .github/scripts/plugin-install.test.mjs
+      - if: ${{ !cancelled() && matrix.node == '26.13.0' }}
+        name: Pack dry-run and tarball smoke test
         run: |
           npm pack --dry-run
           npm pack --pack-destination "$RUNNER_TEMP"
@@ -132,7 +108,7 @@ jobs:
 
   check:
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [gates, checks, tests, pack]
+    needs: [gates, tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
