@@ -89,7 +89,7 @@ test('release.yml creates one Release on v<version> and pushes the plugin <plugi
       '}',
       '',
     ].join('\n');
-    const tagOut = spawnSync('bash', ['-e', '-c', gitStub + runBlock(release, 'Push the plugin version tag')], {
+    const tagOut = spawnSync('bash', ['-e', '-c', tools + gitStub + runBlock(release, 'Push the plugin version tag')], {
       cwd: dir,
       env: { ...process.env, SHA: 'abc123', VERSION: '0.1.0' },
       encoding: 'utf8',
@@ -108,6 +108,12 @@ test('release.yml creates one Release on v<version> and pushes the plugin <plugi
   }
 });
 
+// The release steps read JSON and base64 with jq and base64: Node.js stands in for both.
+const node = JSON.stringify(process.execPath);
+const tools = `jq() { ${node} -e 'const [filter, file = 0] = process.argv.slice(1); const v = JSON.parse(require("fs").readFileSync(file))[filter === ".name" ? "name" : "."]; if (v === undefined) process.exit(1); console.log(v)' "\${@:2}"; }
+base64() { ${node} -e 'process.stdout.write(Buffer.from(require("fs").readFileSync(0, "utf8"), "base64"))'; }
+`;
+
 // Runs the step "The release commit" with a stub gh that answers by its arguments.
 function releaseCommit({ tag, ref = 'refs/heads/main', tagged = '', pending = 'c0ffee', compare = 'ahead', manifest = '0.8.0' }) {
   const dir = mkdtempSync(join(tmpdir(), 'skills-release-commit-'));
@@ -115,13 +121,14 @@ function releaseCommit({ tag, ref = 'refs/heads/main', tagged = '', pending = 'c
     const content = Buffer.from(JSON.stringify({ '.': manifest })).toString('base64');
     const stubs = `gh() { case "$1 $2" in
   'pr list') echo '${pending}' ;;
-  'api repos/o/r/git/matching-refs/'*) echo '${tagged}' ;;
+  'api repos/o/r/git/matching-refs/'*) echo '${tagged && `refs/tags/${tag}`}' ;;
+  'api repos/o/r/commits/refs/tags/'*) echo '${tagged}' ;;
   'api repos/o/r/compare/'*) echo ${compare} ;;
   'api repos/o/r/contents/'*) echo ${content} ;;
 esac; }
 `;
     writeFileSync(join(dir, 'out'), '');
-    const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, 'The release commit')], {
+    const out = spawnSync('bash', ['-e', '-c', tools + stubs + runBlock(release, 'The release commit')], {
       env: { ...process.env, REPO: 'o/r', TAG_INPUT: tag, GITHUB_REF: ref, GITHUB_SHA: 'head', GITHUB_OUTPUT: join(dir, 'out') },
       encoding: 'utf8',
     });
@@ -145,18 +152,19 @@ test('release.yml releases the commit of the run, or the one a manual run names 
 });
 
 // Runs the step "Version to release" with a stub gh: the manifest at the release commit and the commit of its tag.
-function versionToRelease({ pr = '', event = 'workflow_dispatch', tag = '', tagged = 'c0ffee' }) {
+function versionToRelease({ pr = '', event = 'workflow_dispatch', tag = '', tagged = 'c0ffee', published = true }) {
   const dir = mkdtempSync(join(tmpdir(), 'skills-release-version-'));
   try {
     writeFileSync(join(dir, '.release-please-manifest.json'), '{".":"0.8.0"}\n');
     writeFileSync(join(dir, 'out'), '');
     const content = Buffer.from('{".":"0.8.0"}').toString('base64');
-    const stubs = `gh() { case "$2" in
-  repos/o/r/contents/*) echo ${content} ;;
-  repos/o/r/git/ref/tags/*) echo '${tagged}' ;;
+    const stubs = `gh() { case "$1 $2" in
+  'release view') return ${published ? 0 : 1} ;;
+  'api repos/o/r/contents/'*) echo ${content} ;;
+  'api repos/o/r/commits/refs/tags/v0.8.0') echo '${tagged}' ;;
 esac; }
 `;
-    const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, 'Version to release')], {
+    const out = spawnSync('bash', ['-e', '-c', tools + stubs + runBlock(release, 'Version to release')], {
       cwd: dir,
       env: { ...process.env, REPO: 'o/r', SHA: 'c0ffee', PR: pr, TAG_INPUT: tag, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: join(dir, 'out') },
       encoding: 'utf8',
@@ -177,4 +185,14 @@ test('release.yml publishes the version of a pending release pull request or of 
   assert.deepEqual(versionToRelease({ event: 'push', tagged: 'beef' }), nothing);
   assert.deepEqual(versionToRelease({}), nothing);
   assert.deepEqual(versionToRelease({ tag: 'v0.8.0', tagged: 'beef' }), { status: 1, output: '' });
+  // A tag whose GitHub Release is gone publishes nothing.
+  assert.deepEqual(versionToRelease({ tag: 'v0.8.0', published: false }), { status: 1, output: '' });
+});
+
+test('release.yml finishes no release that stable has moved past', () => {
+  const step = (state) =>
+    spawnSync('bash', ['-e', '-c', `gh() { [ "$2" = repos/o/r/compare/stable...c0ffee ] && echo ${state}; }\n` + runBlock(release, 'Refuse a release older than stable')], {
+      env: { ...process.env, REPO: 'o/r', SHA: 'c0ffee' },
+    }).status;
+  assert.deepEqual(['ahead', 'identical', 'behind', 'diverged'].map(step), [0, 0, 1, 1]);
 });

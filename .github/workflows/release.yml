@@ -77,7 +77,10 @@ jobs:
           else
             [[ "$TAG_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag $TAG_INPUT is no v<x.y.z>"; exit 1; }
             [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::a release is finished from main only"; exit 1; }
-            sha=$(gh api "repos/$REPO/git/matching-refs/tags/$TAG_INPUT" --jq ".[] | select(.ref == \"refs/tags/$TAG_INPUT\") | .object.sha")
+            # The commits endpoint resolves an annotated tag to its commit; a ref's object is the tag itself.
+            sha=
+            ref=$(gh api "repos/$REPO/git/matching-refs/tags/$TAG_INPUT" --jq ".[] | select(.ref == \"refs/tags/$TAG_INPUT\") | .ref")
+            [ -z "$ref" ] || sha=$(gh api "repos/$REPO/commits/$ref" --jq .sha)
             [ -n "$sha" ] || sha=$(gh pr list --repo "$REPO" --base main --state merged --label 'autorelease: pending' --json mergeCommit --jq '.[0].mergeCommit.oid // empty')
             [ -n "$sha" ] || { echo "::error::no tag $TAG_INPUT and no merged release pull request is pending"; exit 1; }
             state=$(gh api "repos/$REPO/compare/$sha...$GITHUB_SHA" --jq .status)
@@ -133,6 +136,12 @@ jobs:
         run: |
           pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and any(.labels[]; .name == "autorelease: pending"))][0].number // empty')
           echo "number=$pr" >> "$GITHUB_OUTPUT"
+      # An older release finished late would take GitHub's Latest from a newer one, and could not move stable.
+      - if: ${{ steps.pr.outputs.number != '' }}
+        name: Refuse a release older than stable
+        run: |
+          state=$(gh api "repos/$REPO/compare/stable...$SHA" --jq .status)
+          case "$state" in identical|ahead) ;; *) echo "::error::stable is not an ancestor of $SHA ($state): a newer release is out"; exit 1 ;; esac
       - id: app-token
         if: ${{ steps.pr.outputs.number != '' }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -148,7 +157,7 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
       # A run that finds the release pull request already labelled tagged still publishes what is left: the version is
-      # then the manifest's at the release commit, and only where the tag v<version> is that commit.
+      # then the manifest's at the release commit, only where the tag v<version> is that commit, and its GitHub Release exists.
       - id: v
         name: Version to release
         env:
@@ -160,8 +169,12 @@ jobs:
             version=$(jq -er '."."' .release-please-manifest.json)
           elif [ "$GITHUB_EVENT_NAME" = push ] || [ -n "$TAG_INPUT" ]; then
             version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$SHA" --jq .content | base64 -d | jq -er '."."')
-            tagged=$(gh api "repos/$REPO/git/ref/tags/v$version" --jq .object.sha 2>/dev/null || true)
-            [ "$tagged" = "$SHA" ] || version=
+            tagged=$(gh api "repos/$REPO/commits/refs/tags/v$version" --jq .sha 2>/dev/null || true)
+            if [ "$tagged" != "$SHA" ]; then
+              version=
+            else
+              gh release view "v$version" --repo "$REPO" >/dev/null || { echo "::error::the GitHub Release of tag v$version cannot be read"; exit 1; }
+            fi
           fi
           [ -z "$TAG_INPUT" ] || [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not released from commit $SHA ($version)"; exit 1; }
           [ -z "$version" ] || echo "version=$version" >> "$GITHUB_OUTPUT"
