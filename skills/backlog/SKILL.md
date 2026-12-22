@@ -53,7 +53,7 @@ Run passes in order and record each result in the ledger as you go ([ledger.md](
 1. **Verify:** Check each issue against code, pull requests and releases: [verify.md](references/verify.md).
 2. **Graph:** Map duplicates, conflicts and dependencies across the whole scope before planning any close: [graph.md](references/graph.md).
 3. **Challenge:** Critique features and ask open product decisions: [challenge.md](references/challenge.md).
-4. **Refine:** Improve kept issues, priority, labels and milestones, and name gaps: [refine.md](references/refine.md). Before a plan action adds a ready label, `bl ready-check <body file>` must exit 0, followed by one spec check (`bl spec <reply file>`).
+4. **Refine:** Improve kept issues, priority, labels (the risk label by `bl risk-label`) and milestones, and name gaps: [refine.md](references/refine.md). Before a plan action adds a ready label, `bl ready-check <body file>` must exit 0, followed by one spec check (`bl spec <reply file>`).
 5. **Plan and apply:** Preview with `bl apply --plan .cedarloom/backlog/plan.json`, collect approvals, and apply only approved actions with `--apply`: [apply.md](references/apply.md).
 6. **Reconcile:** Re-read changed issues, update coverage and write the report.
 

@@ -31,7 +31,7 @@ Run each one the mode selects and the repository supports; read a reference file
 - `architecture`: cycles, shallow or forwarding modules, one source of truth, semantic duplicates, documented against actual structure: [architecture.md](references/architecture.md).
 - `dependencies`: advisories, grouped updates and their changelogs: [dependencies.md](references/dependencies.md).
 - `pins` that no update bot covers (`pkg@x.y.z` in docs, scripts, Dockerfiles): compare each with the newest release that is at least 3 days old. List the bumps (package, pinned, newest). Each accepted bump changes every occurrence on a branch. Recorded benchmark or release pins stay.
-- `debt`: each `shortcut:` comment is still valid, upgraded, or becomes an issue (a debt-ledger skill lists them, when installed).
+- `debt`: each `shortcut:` comment is still valid, upgraded, or becomes an issue with a `**Risk:**` line and its risk label by the `refine` skill's `references/trackers.md` (a debt-ledger skill lists them, when installed).
 - `performance`: measured hot paths: [performance.md](references/performance.md).
 - `hardening`: security and reliability: [hardening.md](references/hardening.md).
 - `build`: build, tooling and CI: [build.md](references/build.md).

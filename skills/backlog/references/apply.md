@@ -17,6 +17,7 @@ Write `.cedarloom/backlog/plan.json` (`ledger.md`, Plan): one action per tracker
 | reopen | `reopen` with justification in `note`; requires user approval in every mode |
 | defer | `defer` (adds `label` if given, or neutral `deferred`); remove any ready label in a `labels` action if set |
 | label, prioritize, mark ready | `labels` or `milestone` following repository conventions; add a ready label only after `refine.md` Ready checks pass, in a later plan after any body `edit` completes |
+| set the risk label | none: `bl` refuses it in a plan; run the commands of `bl risk-label` (`refine.md`, Risk label) |
 
 - An uncertain issue stays open.
 - Match the close reason accurately: rejected work is never `completed`.
