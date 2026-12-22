@@ -1,5 +1,5 @@
 // Repository check orchestrator for local runs and CI.
-// Usage: node .github/scripts/check.mjs [--imports] [--only core|manifests|imports|tests]
+// Usage: node .github/scripts/check.mjs [--only core|manifests|imports|tests]
 import { spawnSync } from 'node:child_process';
 import { closeSync, fstatSync, mkdtempSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -55,7 +55,8 @@ const GROUPS = {
       node('node_modules/typescript/bin/tsc', '-p', 'tsconfig.json'),
       node('.github/scripts/tsconfig-check.mjs'),
     ]],
-    ['Skill lint', [node('.github/scripts/skill-lint.mjs')]],
+    ['Skill lint', [node('.github/scripts/skill-lint.mjs'), node('skills/audit/scripts/lint.mts')]],
+    ['Unused exports', [node('.github/scripts/exports-check.mjs')]],
   ],
   imports: [
     ['Imports check', [node('.github/scripts/imports-check.mjs')]],
@@ -93,7 +94,6 @@ function run(commands, outPath) {
 
 const { values } = parseArgs({
   options: {
-    imports: { type: 'boolean', default: false },
     only: { type: 'string' },
   },
 });
@@ -103,11 +103,7 @@ if (values.only !== undefined && !Object.hasOwn(GROUPS, values.only)) {
   process.exit(1);
 }
 
-const selected = values.imports
-  ? ['imports']
-  : values.only !== undefined
-    ? [values.only]
-    : ['core', 'imports', 'manifests', 'tests'];
+const selected = values.only !== undefined ? [values.only] : ['core', 'imports', 'manifests', 'tests'];
 
 let failed = false;
 for (const group of selected) {

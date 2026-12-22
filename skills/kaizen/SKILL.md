@@ -20,7 +20,7 @@ Run `node <skill-folder>/scripts/mishap.mts mode --json`.
 ## 2. Session History
 
 1. Run `node <skill-folder>/scripts/mishap.mts history --since 7d --json` for the current week. Run `node <skill-folder>/scripts/mishap.mts history --since 14d --until 7d --json` for the previous week. On a nonzero exit or empty window, report the message and continue with [Mishaps](#3-mishaps).
-2. Show both weeks side by side: total tokens, sessions, tool calls, tool errors, error rate, per-agent totals, and top tools by calls and errors.
+2. Show both weeks side by side: total tokens, sessions, tool calls, per-agent totals, and the top tools by calls.
 3. Propose at most three changes, each one line: the change and where it goes, the metric it should improve, how many sessions or tool calls show the pattern, and confidence. When fewer than 5 sessions exist in the window, state the small sample instead of proposing changes from history alone.
 4. Ask the user to decide each proposal.
 

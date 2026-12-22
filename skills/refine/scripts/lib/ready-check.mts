@@ -1,20 +1,17 @@
-// Standalone issue-body ready-check validator shared by backlog and refine.
+// The ready rules and the `ready-check` command of backlog and refine: the one place they are written.
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 
 export class BadInput extends Error {}
 
-export const VALID_SIZES = ['S', 'M', 'L'] as const;
-export const RISK_LEVELS = ['routine', 'elevated', 'critical'] as const;
-export const DEFAULT_MAX_WORDS = 200;
-export const MAX_DONE_ITEMS = 6;
-export const MAX_DONE_ITEMS_L = 8;
+const VALID_SIZES = ['S', 'M', 'L'] as const;
+const RISK_LEVELS = ['routine', 'elevated', 'critical'] as const;
+const MAX_WORDS = 200;
+const MAX_DONE_ITEMS = 6;
+const MAX_DONE_ITEMS_L = 8;
 
-export type RiskLevel = (typeof RISK_LEVELS)[number];
+type RiskLevel = (typeof RISK_LEVELS)[number];
 
-export interface ReadyCheckOptions {
-  readonly maxWords?: number | undefined;
-}
-
-export interface ReadyCheckResult {
+interface ReadyCheckResult {
   readonly ok: boolean;
   readonly wordCount: number;
   readonly maxWords: number;
@@ -39,7 +36,7 @@ const ATTRIBUTION = [
 ];
 
 // Sanitize control and bidi format chars so untrusted issue text cannot rewrite a terminal.
-const shown = (value: string): string =>
+export const shown = (value: string): string =>
   (value.trim().split('\n')[0] ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '?');
 
 const brief = (sentence: string): string =>
@@ -48,8 +45,13 @@ const brief = (sentence: string): string =>
 const token = (kind: string, value: string): string =>
   `${kind}_${value.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
 
+// Issue text reaches the terminal: JSON escapes C0 controls, this escapes DEL, C1 controls and bidi marks.
+export function printable(value: unknown): string {
+  return JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
 // Iterate until stable so nested HTML comment forms (`<!-<!-- -->- x -->`) are stripped too.
-export function uncommented(value: string): string {
+function uncommented(value: string): string {
   let current = value;
   for (;;) {
     const next = current.replace(/<!--[\s\S]*?-->/g, ' ');
@@ -58,18 +60,26 @@ export function uncommented(value: string): string {
   }
 }
 
+// A code span holds no comment: `<!--` in one opens nothing.
+const uncommentedOutsideSpans = (value: string): string => {
+  const spans: string[] = [];
+  const masked = value.replace(/`[^`\n]*`/g, (span) => `\u0000${spans.push(span) - 1}\u0000`);
+  return uncommented(masked).replace(/\u0000(\d+)\u0000/g, (_, i: string) => spans[Number(i)] ?? '');
+};
+
+// The body without fenced code and HTML comments, such as the agent marker of a filed issue: neither is read as spec text.
 const outsideCode = (body: string): string =>
-  body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
+  uncommentedOutsideSpans(body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' '));
 
 // Collapse each inline code span and URL to one token so each counts as one word without triggering prose checks.
-export function prose(value: string): string {
+function prose(value: string): string {
   return uncommented(value)
     .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ')
     .replace(/`([^`\n]*)`/g, (_, code: string) => token('code', code))
     .replace(/https?:\/\/\S+?(?=[.,;:!?)\]]*(?:\s|$))/g, (url) => token('url', url));
 }
 
-export function wordCount(value: string): number {
+function wordCount(value: string): number {
   return prose(value).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
@@ -89,16 +99,16 @@ function formFields(code: string, name: string): string[][] {
     .filter((lines) => !(lines.length === 1 && lines[0] === NO_RESPONSE));
 }
 
-export function extractGoal(body: string): string | null {
-  const clean = uncommented(outsideCode(body));
+function extractGoal(body: string): string | null {
+  const clean = outsideCode(body);
   const inline = /^[*_ \t]*Goal[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(clean)?.[1];
   if (inline) return inline;
   const headingLines = formFields(clean, 'Goal').find((lines) => lines.length > 0);
   return headingLines ? headingLines.join(' ') : null;
 }
 
-export function doneItems(body: string): string[] {
-  const clean = uncommented(outsideCode(body));
+function doneItems(body: string): string[] {
+  const clean = outsideCode(body);
   const part =
     /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(clean)?.[1] ?? '';
   const bullet = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/;
@@ -112,8 +122,8 @@ export function doneItems(body: string): string[] {
   }, []);
 }
 
-export function extractSize(body: string): string | null {
-  const clean = uncommented(outsideCode(body));
+function extractSize(body: string): string | null {
+  const clean = outsideCode(body);
   return (
     /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(clean)?.[1] ??
     formFields(clean, 'Size').find((lines) => lines.length > 0)?.[0] ??
@@ -121,8 +131,8 @@ export function extractSize(body: string): string | null {
   );
 }
 
-export function extractRisk(body: string): { readonly level: RiskLevel | null; readonly raw: string } | null {
-  const clean = uncommented(outsideCode(body));
+function extractRisk(body: string): { readonly level: RiskLevel | null; readonly raw: string } | null {
+  const clean = outsideCode(body);
   const raw =
     /^[*_ \t]*Risk[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(clean)?.[1] ??
     formFields(clean, 'Risk').find((lines) => lines.length > 0)?.[0] ??
@@ -134,7 +144,7 @@ export function extractRisk(body: string): { readonly level: RiskLevel | null; r
 }
 
 function startsAfter(body: string): { readonly bad: string[]; readonly empty: number } {
-  const clean = uncommented(outsideCode(body));
+  const clean = outsideCode(body);
   const labels = [...clean.matchAll(/^(?:[-*_> \t]|\d+[.)])*Starts after[*_]*:[*_ \t]*(.*?)[*_ \t]*$/gim)].map(
     (m) => m[1] ?? '',
   );
@@ -153,7 +163,7 @@ function startsAfter(body: string): { readonly bad: string[]; readonly empty: nu
   for (const item of items) {
     const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z$/.test(item) ? Date.parse(item) : NaN;
     const validTime = !Number.isNaN(at) && new Date(at).toISOString().startsWith(item.slice(0, -1));
-    const validPr = /^[A-Za-z0-9][A-Za-z0-9-]*(?:\/[A-Za-z0-9._-]+)+#[1-9]\d{0,9}$/.test(item);
+    const validPr = /^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+)+#[1-9]\d{0,9}$/.test(item);
     if (!validTime && !validPr) bad.push(item);
   }
   return { bad, empty };
@@ -178,17 +188,11 @@ function bareNumbers(value: string): string[] {
   return found;
 }
 
-export function readyCheck(body: string, options: ReadyCheckOptions = {}): ReadyCheckResult {
-  const maxWords = options.maxWords ?? DEFAULT_MAX_WORDS;
-  if (!Number.isInteger(maxWords) || maxWords < 1) {
-    throw new BadInput(`maxWords must be a positive integer, got ${String(maxWords)}`);
-  }
-
+export function readyCheck(body: string): ReadyCheckResult {
   const problems: string[] = [];
   const warnings: string[] = [];
   const text = body.replace(/\r\n?/g, '\n');
   const code = outsideCode(text);
-  const clean = uncommented(code);
 
   const goal = extractGoal(text);
   if (goal === null) {
@@ -237,11 +241,11 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
   }
 
   const count = wordCount(text);
-  if (count > maxWords) {
-    problems.push(`body: ${count} words, over ${maxWords}`);
+  if (count > MAX_WORDS) {
+    problems.push(`body: ${count} words, over ${MAX_WORDS}`);
   }
 
-  for (const line of clean.split('\n')) {
+  for (const line of code.split('\n')) {
     if (/^\s*(\||#{1,6}(\s|$))/.test(line)) continue;
     if (/\?[\s*_]*$/.test(prose(line))) {
       problems.push(`open question (decide it before ready): ${shown(brief(line.trim()))}`);
@@ -249,11 +253,11 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
   }
 
   if (code.replace(/`[^`\n]*`/g, ' ').includes('<!--')) {
-    problems.push('an HTML comment (<!--) left outside code: fill or delete the template guidance');
+    problems.push('an unclosed HTML comment (<!--) hides the text after it: close it or delete it');
   }
 
   const plain = prose(text);
-  if (ATTRIBUTION.some((pattern) => pattern.test(clean))) {
+  if (ATTRIBUTION.some((pattern) => pattern.test(code))) {
     problems.push('body: AI attribution is not allowed in public issue text');
   }
   if (EM_DASH.test(plain)) {
@@ -269,7 +273,7 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
   return {
     ok: problems.length === 0,
     wordCount: count,
-    maxWords,
+    maxWords: MAX_WORDS,
     goal,
     doneCount: done.length,
     checks,
@@ -278,4 +282,36 @@ export function readyCheck(body: string, options: ReadyCheckOptions = {}): Ready
     problems,
     warnings,
   };
+}
+
+export function readRegularFile(path: string): string {
+  if (path === '-') return readFileSync(0, 'utf8');
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new BadInput(`file not found: ${path}`);
+    throw e;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new BadInput(`${path}: not a regular file`);
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// `ready-check <file> [--json]`: prints the result and returns the exit code.
+export function readyCommand(file: string, json: boolean, print: (line: string) => void): number {
+  const result = readyCheck(readRegularFile(file));
+  if (json) {
+    print(printable(result));
+  } else {
+    for (const line of result.problems) console.error(line);
+    for (const line of result.warnings) console.error(`warning: ${line}`);
+    if (result.ok) {
+      print(`ready-check passed (${result.wordCount}/${result.maxWords} words, ${result.doneCount} done items, size ${result.size ?? '?'})`);
+    }
+  }
+  return result.ok ? 0 : 1;
 }

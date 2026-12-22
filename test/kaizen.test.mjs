@@ -72,13 +72,6 @@ test('kaizen keeps synced lib copies and the plugin carries its slim host hook c
   assert.equal(agyHooks['cedarloom-skills'].SessionStart.length, 1);
   assert.match(agyHooks['cedarloom-skills'].SessionStart[0].command, /mishap-hook\.mts --agent antigravity/);
 
-  const skillText = readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8');
-  assert.match(skillText, /references\/cedarloom\.md/);
-  assert.match(skillText, /mishap\.mts history/);
-  const refText = readFileSync(join(SKILL_DIR, 'references/cedarloom.md'), 'utf8');
-  assert.match(refText, /cedarloom measures/);
-  assert.match(refText, /cedarloom bench report/);
-  assert.match(refText, /cedarloom kaizen improve/);
 });
 
 test('mishap.mts --help prints usage and add/list/top/status work standalone without cedarloom on PATH', () => {
@@ -436,12 +429,10 @@ test('mishap.mts history summarizes local Claude, Codex and Antigravity transcri
       total: 1180,
     });
     assert.equal(summary.tool_calls, 4);
-    assert.equal(summary.tool_errors, 2);
-    assert.equal(summary.error_rate, 0.5);
     assert.deepEqual(summary.by_agent, {
-      claude: { sessions: 1, tokens: 200, tool_calls: 2, tool_errors: 1 },
-      codex: { sessions: 1, tokens: 580, tool_calls: 1, tool_errors: 1 },
-      antigravity: { sessions: 1, tokens: 400, tool_calls: 1, tool_errors: 0 },
+      claude: { sessions: 1, tokens: 200, tool_calls: 2 },
+      codex: { sessions: 1, tokens: 580, tool_calls: 1 },
+      antigravity: { sessions: 1, tokens: 400, tool_calls: 1 },
     });
 
     // Previous week window catches the 10-day-old Codex event only.
@@ -544,14 +535,7 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
     const noBinEnv = standaloneEnv(root);
     const standalone = spawnSync(process.execPath, [MISHAP, 'mode', '--json'], { cwd: root, env: noBinEnv, encoding: 'utf8' });
     assert.equal(standalone.status, 0, standalone.stderr);
-    assert.deepEqual(JSON.parse(standalone.stdout), {
-      mode: 'standalone',
-      measures: 'local',
-      improve: false,
-      version: null,
-      features: [],
-      commands: {},
-    });
+    assert.deepEqual(JSON.parse(standalone.stdout), { mode: 'standalone', improve: false });
 
     // 2. Mock cedarloom with measures enabled (without kaizen improve feature)
     const measuresDir = writeMockCedarLoom(
@@ -564,17 +548,7 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
       encoding: 'utf8',
     });
     assert.equal(measuresRes.status, 0, measuresRes.stderr);
-    assert.deepEqual(JSON.parse(measuresRes.stdout), {
-      mode: 'cedarloom',
-      measures: 'cedarloom',
-      improve: false,
-      version: '0.42.0',
-      features: ['workflow', 'measures'],
-      commands: {
-        measures: 'cedarloom measures',
-        bench: 'cedarloom bench report',
-      },
-    });
+    assert.deepEqual(JSON.parse(measuresRes.stdout), { mode: 'cedarloom', improve: false });
 
     // 3. Mock cedarloom with kaizen feature enabled
     const improveDir = writeMockCedarLoom(
@@ -587,18 +561,7 @@ test('mishap.mts mode enables CedarLoom measures with mock cedarloom capabilitie
       encoding: 'utf8',
     });
     assert.equal(improveRes.status, 0, improveRes.stderr);
-    assert.deepEqual(JSON.parse(improveRes.stdout), {
-      mode: 'cedarloom',
-      measures: 'cedarloom',
-      improve: true,
-      version: '0.42.0',
-      features: ['workflow', 'measures', 'kaizen'],
-      commands: {
-        measures: 'cedarloom measures',
-        bench: 'cedarloom bench report',
-        improve: 'cedarloom kaizen improve',
-      },
-    });
+    assert.deepEqual(JSON.parse(improveRes.stdout), { mode: 'cedarloom', improve: true });
 
     // 4. Failing mock cedarloom falls back cleanly to standalone mode
     const brokenDir = writeMockCedarLoom(join(root, 'mock-broken'), 'exit 1');

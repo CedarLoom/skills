@@ -201,5 +201,4 @@ jobs:
       - name: Ask cedarloom to move its skills pin
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          VERSION: ${{ needs.release.outputs.version }}
-        run: gh api repos/CedarLoom/cedarloom/dispatches -f event_type=skills-release -f "client_payload[version]=$VERSION"
+        run: gh api repos/CedarLoom/cedarloom/dispatches -f event_type=skills-release

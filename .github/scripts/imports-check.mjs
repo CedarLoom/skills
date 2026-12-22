@@ -37,7 +37,7 @@ function blanked(text) {
   ));
 }
 
-export function extractSpecifiers(text) {
+function extractSpecifiers(text) {
   const code = blanked(text);
   const requirers = [...code.matchAll(REQUIRER)].map(([, name]) => name.replaceAll('$', '\\$'));
   const loads = requirers.length
@@ -104,7 +104,7 @@ const SYNCED_LIB = /^skills\/[^/]+\/scripts\/lib\/(.+)$/;
 const SYNCED_LIB_DIR = /^skills\/[^/]+\/scripts\/lib$/;
 
 // Verify every synced helper under skills/*/scripts/lib/ matches root lib/<name> byte-for-byte.
-export function syncedLibErrors(root, files, symlinkFiles = new Set()) {
+function syncedLibErrors(root, files, symlinkFiles = new Set()) {
   const errors = [];
   for (const rel of files) {
     const match = SYNCED_LIB.exec(rel);

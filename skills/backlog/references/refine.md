@@ -7,7 +7,7 @@ Return to [SKILL.md](../SKILL.md) for pass order and controls.
 Rewrite an issue only when it is kept and the rewrite is approved. The new body holds:
 
 - the problem, current behavior and desired outcome (`**Goal:**`);
-- scope and non-goals (`**Not in scope:**`), 1 to 6 observable `**Done when:**` items with runnable `` Check: `<command>` `` commands, risk class (`**Risk:**`) and size (`**Size:**` `S`, `M` or `L`);
+- scope and non-goals (`**Not in scope:**`), and the `**Done when:**`, `**Risk:**` and `**Size:**` lines as the [ready rules](../scripts/lib/ready-check.mts) require them;
 - the evidence and links from `verify.md` and `graph.md`; record ordering dependencies as `blocked-by` actions where the tracker supports them;
 - for a bug, reproduction steps and environment where known.
 
@@ -21,7 +21,7 @@ Keep the original intent and useful history: start from the current text, quote 
 
 Add the repository's ready label (for example `ready`, or the label configured by CedarLoom when active) only once both checks pass on the body the issue will have:
 
-1. Write the candidate body to a file inside `.cedarloom/backlog/` (or a temporary file outside the repository) and run `bl ready-check <body file>`. It exits 0 only when Goal, 1 to 6 `Done when` items (up to 8 for `L`) with `Check:` commands, `Size` (`S`, `M` or `L`), word budget (200 words), valid risk class (when present; warns if omitted), and text hygiene all pass.
+1. Write the candidate body to a file inside `.cedarloom/backlog/` (or a temporary file outside the repository) and run `bl ready-check <body file>`. It exits 0 only when the body passes the [ready rules](../scripts/lib/ready-check.mts), and prints each rule it breaks.
 2. Run one spec check: a read-only reviewer subagent reads the body alone and replies with only `{ "scores": { "goal": n, "checks": n, "scope": n, "context": n }, "confidence": n }`, each score 1 to 5 and confidence 0 to 100 that an implementer can build the right change from the body alone. `goal`: one outcome a reader can state back. `checks`: each Done when check fails today and passes once the goal holds. `scope`: what stays out is named. `context`: no open decision or missing fact. Save the reply's JSON object in `.cedarloom/backlog/` and run `bl spec <reply file>`. On exit 2 (malformed reply), ask once more; a second exit 2 counts as a rewrite.
 
 Exit 1 from `bl spec` asks for one rewrite of the criteria it names, or of the whole body when only confidence is under 70. The rewrite is an approved `edit`, then both checks run again. Any shortfall remaining after one rewrite goes to the user on a decision card, never into a second rewrite.

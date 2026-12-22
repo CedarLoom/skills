@@ -1,21 +1,18 @@
-// Structural checks for skills under skills/*/: Agent Skills spec layout,
-// front matter keys and values, description rules, openai.yaml metadata, one-level-deep
-// references, dead relative links, script --help support, word budgets, and name collisions.
+// This repository's own checks for skills under skills/*/, on top of the shipped linter (skills/audit/scripts/lint.mts), which
+// owns the front matter rules and, run on the repository, the dead links: Agent Skills spec layout, description rules,
+// openai.yaml metadata, one-level-deep references, script --help support, word budgets, and name collisions.
+// Every finding of the shipped linter on a SKILL.md is an error here.
 // Usage: node .github/scripts/skill-lint.mjs
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FRONT_MATTER, readFrontMatter, scalar, skillFindings } from '../../skills/audit/scripts/lint.mts';
+import { links, yamlChild } from '../../skills/audit/scripts/token-budget.mts';
 import { isMain } from './main.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const FRONT_MATTER = /^---\n(?:([\s\S]*?)\n)?---(?:\n|$)/;
-const SKILL_KEYS = new Set([
-  'name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation',
-  'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent',
-  'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility',
-]);
 const METADATA_KEYS = new Set(['writes']);
 const LAYOUT = {
   'SKILL.md': null,
@@ -61,70 +58,6 @@ function readIfExists(file) {
   }
 }
 
-export function scalar(raw) {
-  if (typeof raw !== 'string') return undefined;
-  const quoted = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?:[ \t]+#.*)?$/.exec(raw)?.[1];
-  if (quoted?.startsWith('"')) {
-    try { return JSON.parse(quoted); } catch { return undefined; }
-  }
-  if (quoted) return quoted.slice(1, -1).replaceAll("''", "'");
-  const plain = raw.replace(/[ \t]+#.*$/, '');
-  return /^[[\]{}#&*!|>%@`'"]|: |:$/.test(plain) ? undefined : plain;
-}
-
-export function readFrontMatter(text) {
-  const match = FRONT_MATTER.exec(text.replace(/\r\n/g, '\n'));
-  if (!match) return { error: 'front matter missing' };
-  const fields = Object.create(null);
-  const lines = Object.create(null);
-  const blocks = Object.create(null);
-  let key;
-  for (const [i, line] of (match[1] ?? '').split('\n').entries()) {
-    if (key && /^[|>]/.test(fields[key]) && /^(?:[ \t]|$)/.test(line)) {
-      (blocks[key] ??= []).push(line);
-      continue;
-    }
-    if (/^\s*(#|$)/.test(line)) continue;
-    if (key && /^(?:\s|-(?:\s|$))/.test(line)) {
-      (blocks[key] ??= []).push(line);
-      continue;
-    }
-    const kv = /^([A-Za-z][\w-]*):(.*)$/.exec(line);
-    if (!kv) return { error: `front matter line "${line}" is not "key: value"` };
-    key = kv[1];
-    fields[key] = kv[2].trim();
-    lines[key] = i + 2;
-  }
-  for (const [k, block] of Object.entries(blocks)) {
-    const raw = fields[k];
-    if (raw && !/^[[{|>]/.test(raw)) fields[k] = [raw, ...block.map((l) => l.trim())].join(' ');
-  }
-  const meta = blocks.metadata?.map((l) => /^[ \t]+([\w./-]+):[ \t]+(\S.*)$/.exec(l));
-  if (fields.metadata === '' && meta?.every(Boolean)) {
-    fields.metadata = Object.fromEntries(meta.map((m) => [m[1], m[2].trimEnd()]));
-  }
-  return { fields, lines, blocks };
-}
-
-export function yamlChild(text, map, key) {
-  let inMap = false;
-  let indent;
-  for (const line of linesOf(text)) {
-    if (/^\s*(#|$)/.test(line)) continue;
-    const lead = /^ */.exec(line)[0].length;
-    if (!lead) { inMap = line.replace(/\s*(#.*)?$/, '') === `${map}:`; indent = undefined; continue; }
-    if (!inMap || lead !== (indent ??= lead)) continue;
-    const kv = /^([\w-]+):[ \t]*(.*)$/.exec(line.slice(lead));
-    if (kv?.[1] !== key) continue;
-    const raw = kv[2].trimEnd();
-    const quoted = /^"(?:[^"\\]|\\.)*"/.exec(raw);
-    if (quoted) return quoted[0];
-    const commentAt = raw.search(/[ \t]+#/);
-    return (commentAt < 0 ? raw : raw.slice(0, commentAt)).trimEnd();
-  }
-  return undefined;
-}
-
 function filesIn(dir) {
   let entries;
   try {
@@ -139,50 +72,17 @@ function filesIn(dir) {
   });
 }
 
-function stripInlineCode(line) {
-  let out = '';
-  for (let i = 0; i < line.length;) {
-    if (line[i] !== '`') { out += line[i++]; continue; }
-    let ticks = 0;
-    while (line[i + ticks] === '`') ticks++;
-    const close = line.indexOf('`'.repeat(ticks), i + ticks);
-    if (close < 0) { out += line.slice(i, i + ticks); i += ticks; }
-    else i = close + ticks;
-  }
-  return out;
-}
-
-// Extract Markdown link targets outside fenced code blocks.
-function markdownLinks(text) {
-  const out = [];
-  let fence = null;
-  for (const [idx, line] of linesOf(text).entries()) {
-    const f = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line);
-    if (f) {
-      if (!fence) fence = f[1][0];
-      else if (f[1][0] === fence) fence = null;
-      continue;
-    }
-    if (fence) continue;
-    const stripped = stripInlineCode(line);
-    for (const m of stripped.matchAll(/!?\[[^\]]*\]\(([^)\s]+)(?:\s[^)]*)?\)/g)) {
-      out.push([idx + 1, m[1]]);
-    }
-  }
-  return out;
-}
-
 function decoded(target) {
   try { return decodeURIComponent(target); } catch { return target; }
 }
 
 function relativeTargets(file) {
-  return markdownLinks(readFileSync(file, 'utf8'))
+  return links(readFileSync(file, 'utf8'))
     .map(([line, raw]) => [line, decoded(raw.replace(/[#?].*$/, ''))])
     .filter(([, target]) => target && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target));
 }
 
-export function layoutErrors(dir) {
+function layoutErrors(dir) {
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => !entry.name.startsWith('.'))
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -200,7 +100,7 @@ export function layoutErrors(dir) {
     });
 }
 
-export function helpErrors(dir) {
+function helpErrors(dir) {
   const folder = join(dir, 'scripts');
   let entries;
   try {
@@ -238,19 +138,12 @@ export function lintSkill(dir) {
   const fm = readFrontMatter(text);
   if ('error' in fm) return { errors: [`${skillFile}: ${fm.error}`], warnings };
 
+  errors.push(...skillFindings(skillFile, text, folder).map((f) => `${f.file}${f.line === null ? '' : `:${f.line}`}: ${f.message}`));
+
   for (const [key, raw] of Object.entries(fm.fields)) {
     const line = fm.lines[key] ?? 1;
-    if (!SKILL_KEYS.has(key)) errors.push(`${skillFile}:${line}: ${key} is no skill front matter key`);
     if (key !== 'metadata' && fm.blocks[key]) errors.push(`${skillFile}:${line}: front matter ${key}: nested, list and multi-line values are not supported`);
     if (typeof raw === 'string' && /^[[{|>]/.test(raw)) errors.push(`${skillFile}:${line}: front matter ${key}: nested, list and multi-line values are not supported`);
-    if (typeof raw === 'string' && raw !== '' && !/^[[{|>]/.test(raw) && scalar(raw) === undefined) {
-      errors.push(`${skillFile}:${line}: front matter ${key}: not a plain or complete quoted value`);
-    }
-  }
-
-  if (fm.fields.name !== folder) errors.push(`${skillFile}: name must be ${folder} as written, the folder name`);
-  if (typeof fm.fields.name === 'string' && (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.fields.name) || fm.fields.name.length > 64)) {
-    errors.push(`${skillFile}: name must be at most 64 lowercase letters, digits and hyphens`);
   }
 
   const rawDesc = fm.fields.description;
@@ -259,50 +152,24 @@ export function lintSkill(dir) {
   } else {
     const desc = scalar(rawDesc) ?? '';
     if (!desc.trim()) errors.push(`${skillFile}: description missing`);
-    if (desc.length > 1024) errors.push(`${skillFile}: description longer than 1024 characters`);
-    else if (desc.length > 300) warnings.push(`${skillFile}: description of ${desc.length} characters, over the 300-character budget`);
+    if (desc.length > 300 && desc.length <= 1024) warnings.push(`${skillFile}: description of ${desc.length} characters, over the 300-character budget`);
     if (!USE_TRIGGER.test(desc)) errors.push(`${skillFile}: description needs a sentence starting with "Use when", "Use before" or "Use for"`);
     if (PERSON.test(desc)) errors.push(`${skillFile}: description must be in the third person, without I, my, you or your`);
   }
 
-  for (const key of ['disable-model-invocation', 'user-invocable']) {
-    const v = fm.fields[key];
-    if (v !== undefined && v !== 'true' && v !== 'false') {
-      errors.push(`${skillFile}: ${key} must be a bare true or false`);
-    }
-  }
-  if (fm.fields['user-invocable'] === 'false' && fm.fields['disable-model-invocation'] === 'true') {
-    errors.push(`${skillFile}: user-invocable: false with disable-model-invocation: true leaves no way to start the skill`);
-  }
-
-  if (fm.fields.metadata !== undefined) {
-    if (typeof fm.fields.metadata !== 'object' || Array.isArray(fm.fields.metadata)) {
-      errors.push(`${skillFile}: metadata must be a map of "key: value" lines`);
-    } else {
-      for (const [k, v] of Object.entries(fm.fields.metadata)) {
-        if (!METADATA_KEYS.has(k)) errors.push(`${skillFile}: metadata.${k} is not supported`);
-        if (!/^".*"$/.test(v) || scalar(v) === undefined) errors.push(`${skillFile}: metadata.${k} must be one complete double-quoted string`);
-      }
+  const { metadata } = fm.fields;
+  if (typeof metadata === 'object' && !Array.isArray(metadata)) {
+    for (const [k, v] of Object.entries(metadata)) {
+      if (!METADATA_KEYS.has(k)) errors.push(`${skillFile}: metadata.${k} is not supported`);
+      if (!/^".*"$/.test(v) || scalar(v) === undefined) errors.push(`${skillFile}: metadata.${k} must be one complete double-quoted string`);
     }
   }
 
-  const lineCount = linesOf(text).length;
-  if (lineCount > 500) errors.push(`${skillFile}: more than 500 lines (${lineCount})`);
   const skillWords = wordsOf(text);
   if (skillWords > 3000) errors.push(`${skillFile}: ${skillWords} words, over the 3000-word cap`);
   else if (skillWords > 1200) warnings.push(`${skillFile}: ${skillWords} words, over the 1200-word soft budget`);
 
   errors.push(...layoutErrors(dir), ...helpErrors(dir));
-
-  const mdFiles = filesIn(dir).filter((f) => f.endsWith('.md'));
-  for (const file of mdFiles) {
-    for (const [line, target] of relativeTargets(file)) {
-      const resolved = resolve(dirname(file), target);
-      if (!statSync(resolved, { throwIfNoEntry: false })) {
-        errors.push(`${file}:${line}: link target ${target} not found`);
-      }
-    }
-  }
 
   const own = ['references', 'assets']
     .flatMap((sub) => filesIn(join(dir, sub)))
@@ -365,7 +232,7 @@ export function skillNameErrors(dirs) {
   return errors;
 }
 
-export function ownSkills(root = ROOT) {
+function ownSkills(root = ROOT) {
   const skillsDir = join(root, 'skills');
   let entries;
   try {

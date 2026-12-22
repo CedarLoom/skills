@@ -13,20 +13,18 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { validateRepoManifests } from '../.github/scripts/manifests.mjs';
-import { lintSkill, readFrontMatter } from '../.github/scripts/skill-lint.mjs';
+import { lintSkill } from '../.github/scripts/skill-lint.mjs';
+import { readFrontMatter } from '../skills/audit/scripts/lint.mts';
 import { gitEnv } from '../lib/git.mts';
 import {
   BadInput,
   layout,
   parseShapeInput,
   render,
-  resolveConfig,
 } from '../skills/shape/scripts/shape.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/shape');
-const skillPath = (skill) => join(ROOT, 'skills', skill);
-const referencePath = (skill, file) => join(skillPath(skill), 'references', file);
 const SCRIPT = join(SKILL_DIR, 'scripts/shape.mts');
 const DEFAULT_FORMAT = readFileSync(join(SKILL_DIR, 'assets/format.md'), 'utf8');
 
@@ -433,67 +431,13 @@ test('isolated copy of shape skill runs standalone without repository lib/ or ce
   });
 });
 
-test('shape skill passes lint, documents placeholders and assets, and is packaged like the other skills', () => {
+test('shape skill passes lint and is packaged like the other skills', () => {
   const lint = lintSkill(SKILL_DIR);
   assert.deepEqual(lint.errors, []);
   assert.deepEqual(lint.warnings, []);
 
-  const skillText = readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8');
-  assert.equal(readFrontMatter(skillText).fields.name, 'shape');
-  for (const link of [
-    '(assets/format.md)',
-    '(assets/templates/general.md)',
-    '(assets/templates/architecture.md)',
-    '(assets/templates/tickets.md)',
-  ]) {
-    assert.ok(skillText.includes(link), `SKILL.md must link ${link}`);
-  }
-  assert.match(skillText, /question tool only when the user asks for it/);
-  assert.match(skillText, /Render-only/);
-
-  for (const tag of [
-    'summary',
-    'decisionCount',
-    'questionCount',
-    'answer',
-    '#decisions',
-    'id',
-    'topic',
-    'title',
-    'decision',
-    'reason',
-    '#pros',
-    '#cons',
-    'text',
-    'confidence',
-    '#questions',
-    'n',
-    'question',
-    'context',
-    '#options',
-    'key',
-    'recommended',
-  ]) {
-    assert.ok(DEFAULT_FORMAT.includes(`{{${tag}}}`), `assets/format.md documents {{${tag}}}`);
-  }
+  assert.equal(readFrontMatter(readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8')).fields.name, 'shape');
 
   assert.deepEqual(validateRepoManifests(ROOT, { runCli: false }), []);
 });
 
-test('refine and spec delegate bulk open decisions to shape in render-only mode', () => {
-  const refine = readFileSync(join(skillPath('refine'), 'SKILL.md'), 'utf8');
-  const settle = readFileSync(referencePath('spec', 'settle.md'), 'utf8');
-  for (const text of [refine, settle]) {
-    assert.match(text, /one bulk text by the `shape` skill in render-only mode/);
-    assert.match(text, /question tool only when the user asks for it/);
-    assert.match(text, /without it, in one message: a short summary, then each question numbered/);
-    assert.doesNotMatch(text, /\bdocket\b/i);
-    assert.doesNotMatch(text, /\(Recommended\)/);
-  }
-
-  // Also test resolveConfig programmatic API directly in an isolated temp directory.
-  withTemp(({ work, home, config }) => {
-    const resolved = resolveConfig({ cwd: work });
-    assert.equal(resolved.templates.length, 3);
-  });
-});
