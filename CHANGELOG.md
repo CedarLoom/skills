@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.10.0](https://github.com/CedarLoom/skills/compare/v0.9.0...v0.10.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* every skill starts only when the user or a flow step names it ([#107](https://github.com/CedarLoom/skills/issues/107))
+
+### Features
+
+* **catch-up:** a catch-up skill says what a chat is for, where it stands and whether it is still needed ([#105](https://github.com/CedarLoom/skills/issues/105)) ([d5f058a](https://github.com/CedarLoom/skills/commit/d5f058a8e9250e97a18c16e64e82172d77af1ff6))
+* every skill starts only when the user or a flow step names it ([#107](https://github.com/CedarLoom/skills/issues/107)) ([8862922](https://github.com/CedarLoom/skills/commit/886292201c44898633ed9cac9bc1c75ed8fbf614))
+* **kaizen,revive:** a recurring mistake gets the strongest fix, and a rework keeps the author's credit ([#111](https://github.com/CedarLoom/skills/issues/111)) ([ef8f4b4](https://github.com/CedarLoom/skills/commit/ef8f4b4ddf1fd05179706d3e87a47c6c96b2862d))
+* **refine:** refining or filing a ticket also sets its risk class as a label ([#100](https://github.com/CedarLoom/skills/issues/100)) ([55df48e](https://github.com/CedarLoom/skills/commit/55df48edab81ce727072b616aa041397d1224465))
+* **revive:** a skill checks old pull requests for need, then updates them or says why not ([#106](https://github.com/CedarLoom/skills/issues/106)) ([eff1f8d](https://github.com/CedarLoom/skills/commit/eff1f8d7b4b750bd876bd1c639302aece2205fcc))
+* **second-opinion:** a skill asks models of several vendors one question and compares the answers ([#108](https://github.com/CedarLoom/skills/issues/108)) ([54e4d34](https://github.com/CedarLoom/skills/commit/54e4d3403c2690ef8ef86eedc055f5b6e8b709b2))
+* the skills run on Windows ([#112](https://github.com/CedarLoom/skills/issues/112)) ([2eb930b](https://github.com/CedarLoom/skills/commit/2eb930be698c4da4ee9a7162b694198e86d5d44c))
+
+
+### Bug fixes
+
+* **refine:** label writes refuse stale Azure tags, create no GitLab label and need a known tracker ([#110](https://github.com/CedarLoom/skills/issues/110)) ([de33710](https://github.com/CedarLoom/skills/commit/de33710bd94de2851bb577e10ee151ffa3f57282))
+* **shape:** the skill says that pros and cons are lists of short texts ([#113](https://github.com/CedarLoom/skills/issues/113)) ([f1d5ff4](https://github.com/CedarLoom/skills/commit/f1d5ff49ee701cbdcccc6c26391400a2783fde35))
+* skills ask CedarLoom for model roles and agent notes ([#115](https://github.com/CedarLoom/skills/issues/115)) ([5c30fa6](https://github.com/CedarLoom/skills/commit/5c30fa64ca06f28736e8e3ba0855313a11b544e1))
+* the skills check the CedarLoom fields they read, not one contract number ([#98](https://github.com/CedarLoom/skills/issues/98)) ([7f6c6e0](https://github.com/CedarLoom/skills/commit/7f6c6e04ae907e0021cded11b4ec6daf65fb344c))
+
+
+### Documentation
+
+* the README says that Windows is not supported yet ([#109](https://github.com/CedarLoom/skills/issues/109)) ([1618064](https://github.com/CedarLoom/skills/commit/16180640e30f6f0874a2fbe7a6fb23f6c887447e))
+
 ## [0.9.0](https://github.com/CedarLoom/skills/compare/v0.8.0...v0.9.0) (2026-12-22)
 
 
