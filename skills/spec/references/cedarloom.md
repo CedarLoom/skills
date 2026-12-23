@@ -10,7 +10,7 @@ Check `sensitivePaths` in `cedarloom.json` when classifying risk. Any file at or
 
 While CedarLoom `away` mode is active and terminal questions are refused:
 
-1. State once how to bring the session back: CedarLoom's `away` skill with `off`.
+1. State once how your agent notes bring the session back: `node <the cedarloom:workflow skill's folder>/../../hooks/config.mjs --notes --agent <claude|codex|antigravity|opencode|copilot>` prints them, else the session holds them.
 2. Do not invoke the interactive question tool. Send open questions where the task brief directs, else open one issue per task in the project's configured tracker, else record them in the report.
 3. List every question settled by recommendation in the spec so the user can revise it later by running `spec` with the spec file path.
 
