@@ -5,7 +5,7 @@
 - `npm ci --ignore-scripts`: install once. The checks need its TypeScript compiler and `@cedarloom/cli`.
 - `node .github/scripts/check.mjs`: run it after your last edit, before every push. Never use `--no-verify`.
 - `node --test test/<name>.test.mjs`: one test file.
-- `claude plugin validate .` and `node --test .github/scripts/*.test.mjs`: run them after a change to a manifest or the plugin layout. The tests skip without `claude`. CI runs both.
+- `claude plugin validate .` and `node --test .github/scripts/*.test.mjs`: run them after a change to a manifest or the plugin layout. Both need `claude`; without it, rely on CI, which runs both.
 - `gh pr checks <pr> --watch --interval 30`: wait for CI with this, don't poll.
 
 ## Code
