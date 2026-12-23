@@ -11,7 +11,7 @@ metadata:
 
 The task comes with the `research` command or the user's request. No task given and none open in the conversation: ask for it, or without terminal questions stop and say it is missing.
 
-When session context includes `CedarLoom: active (...)`, read [references/cedarloom.md](references/cedarloom.md) for CedarLoom integration.
+When session context includes `CedarLoom: active`, read [references/cedarloom.md](references/cedarloom.md) for CedarLoom integration.
 
 - Research is for outside dependencies and hard exploration. A question the code answers needs none: read the code.
 - Cite a primary source (file and line, or official URL) and a confidence (high, medium or low) per claim; below high, state what would raise it. Mark unsupported external claims unverified.
