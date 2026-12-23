@@ -2,32 +2,27 @@
 
 ## Commands
 
-Install the TypeScript compiler the check needs once: `npm ci --ignore-scripts`.
+- `npm ci --ignore-scripts`: install once. The checks need its TypeScript compiler and `@cedarloom/cli`.
+- `node .github/scripts/check.mjs`: run it after your last edit, before every push. Never use `--no-verify`.
+- `node --test test/<name>.test.mjs`: one test file.
+- `claude plugin validate .` and `node --test .github/scripts/*.test.mjs`: run them after a change to a manifest or the plugin layout. The tests skip without `claude`. CI runs both.
+- `gh pr checks <pr> --watch --interval 30`: wait for CI with this, don't poll.
 
-Run the repository check before pushing: `node .github/scripts/check.mjs`. CI also runs `claude plugin validate .`, the plugin validation and install tests (`.github/scripts/plugin-validate.test.mjs`, `.github/scripts/plugin-install.test.mjs`), which need `claude` and skip without it, and the pack smoke test.
+## Code
 
-Run only the skill and library import boundary check: `node .github/scripts/check.mjs --only imports`.
+- Every skill and script works without `cedarloom` on `PATH`. CedarLoom instructions go into the skill's `references/cedarloom.md`, loaded only when it is detected.
+- No runtime dependencies, and never copy code of an external package.
+- Spawn an executable by absolute path, without a shell, with `windowsHide: true`, a `timeout` and `killSignal: 'SIGKILL'`.
+- For git, also drop the caller's `GIT_*` repository variables and pass `-c core.fsmonitor=false`.
+- Never check a file before you use it (`existsSync`): open or read it and handle `ENOENT`.
+- Dependabot waits 7 days here, not the usual 3: keep `.github/dependabot.yml` and `.github/zizmor.yml` in step.
+- Fix a red `main` before anything else merges.
 
-Run unit tests (Node.js alone, no `cedarloom` on `PATH`; after `npm ci --ignore-scripts`, as the contract test reads the pinned `@cedarloom/cli` in `node_modules`): `node --test test/*.test.mjs`.
+## Tests
 
-Verify npm packaging (`skills/` and the `.mjs` the prepack build compiles beside each skill script): `npm pack --dry-run`.
+- Tests need no network and no external binary. Assert what a caller sees, against hardcoded values.
 
-## Before you push
+## Public content
 
-- Run `node .github/scripts/check.mjs` after your last edit, right before every push. Never use `--no-verify`.
-- Wait on CI with `gh pr checks <pr> --watch --interval 30` instead of polling in a loop.
-- `main` stays releasable. Fix a red `main` before merging other work.
-
-## Rules
-
-- **One plugin:** The repository root is the `cedarloom-skills` plugin for every host. Each skill is a real folder in `skills/<name>/`, never a symlink: Codex skips symlinks when it copies a plugin.
-- **Strict TypeScript:** Every `.mts` source passes `tsc -p tsconfig.json` with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, and `noFallthroughCasesInSwitch`.
-- **Zero runtime dependencies:** `lib/` and skill scripts import only `node:*` built-ins and relative modules within `lib/` or the same skill folder, and hook scripts within `hooks/`, `skills/` or `lib/`; each skill's `scripts/lib/` holds byte-identical copies of the `lib/` helpers it needs. Never copy external package code.
-- **Standalone first:** Every skill and script works without `cedarloom` on `PATH`. CedarLoom-specific instructions live in `references/cedarloom.md`, loaded only when detected.
-- **Git and child processes:** Spawn executables by absolute path without a shell, set `windowsHide: true`, `timeout`, and `killSignal: 'SIGKILL'`, drop caller `GIT_*` repo variables, and pass `-c core.fsmonitor=false`. Avoid check-then-use file races (`existsSync` before read or write): open or read directly and handle `ENOENT`.
-- **Public text:** Name no private repository or its items, add no AI attribution, and use no em dashes or emojis.
-- **Tests:** Keep tests deterministic, fast, and independent of external binaries or network access. Assert caller-visible behavior against hardcoded expectations.
-
-## CI deviations
-
-- Dependabot waits 7 days before it proposes an update (`cooldown` in `.github/dependabot.yml`), not the 3 days of the CI checklist in LandinHaus/workflows [`docs/ci-conventions.md`](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md): zizmor's `dependabot-cooldown` audit, which CI runs, asks for 7, so `.github/zizmor.yml` sets 7 days.
+- Name no private repository or anything in it.
+- No AI attribution in commits, pull requests or tracked text.
