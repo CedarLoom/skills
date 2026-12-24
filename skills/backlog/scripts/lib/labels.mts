@@ -126,7 +126,10 @@ export function riskPrefix(options: DetectOptions = {}): { readonly prefix: stri
   return { prefix: DEFAULT_PREFIX, active: true };
 }
 
-const levelOf = (name: string, prefix: string): number => RISK_LEVELS.findIndex((level) => same(name, `${prefix}${level}`));
+// Labels set before the four levels still count, at the level that replaced their class, until a new one replaces them.
+const FORMER: Partial<Record<RiskLevel, string>> = { medium: 'routine', high: 'elevated' };
+const levelOf = (name: string, prefix: string): number =>
+  RISK_LEVELS.findIndex((level) => [level, FORMER[level]].some((word) => word !== undefined && same(name, `${prefix}${word}`)));
 const isRiskLabel = (name: string, prefix: string): boolean => levelOf(name, prefix) >= 0;
 // Whether a label name a CLI gets sets a risk label, also inside a list or quotes the CLI would take apart. A `;` parts
 // Azure tags, but CedarLoom also allows one in a prefix.
@@ -149,7 +152,7 @@ interface RiskLabelPlan {
 // One risk label per issue, never lowered. `repo` holds the repository's labels, null where any class's label may be used.
 function planRiskLabel(risk: RiskLevel, prefix: string, ticket: readonly string[], repo: readonly string[] | null): RiskLabelPlan {
   const carried = ticket.filter((name) => isRiskLabel(name, prefix));
-  const highest = RISK_LEVELS.findLast((level) => carried.some((name) => same(name, `${prefix}${level}`)));
+  const highest = RISK_LEVELS[Math.max(...carried.map((name) => levelOf(name, prefix)))];
   const lowers = highest !== undefined && RISK_LEVELS.indexOf(highest) > RISK_LEVELS.indexOf(risk);
   const usable = (level: RiskLevel): string | null =>
     [...carried, ...(repo ?? [])].find((name) => same(name, `${prefix}${level}`)) ?? (repo === null ? `${prefix}${level}` : null);
@@ -213,7 +216,8 @@ export function riskLabelWarnings(risk: RiskLevel | null, file: string): string[
   const carried = ticket.filter((name) => isRiskLabel(name, prefix));
   if (carried.length === 0) return [`risk label: none, the Risk line asks for ${prefix}${risk}`];
   const highest = Math.max(...carried.map((name) => levelOf(name, prefix)));
-  return highest < RISK_LEVELS.indexOf(risk) ? [`risk label: ${prefix}${RISK_LEVELS[highest] ?? ''} is lower than the Risk line (${risk})`] : [];
+  const top = carried.find((name) => levelOf(name, prefix) === highest) ?? '';
+  return highest < RISK_LEVELS.indexOf(risk) ? [`risk label: ${top} is lower than the Risk line (${risk})`] : [];
 }
 
 function targetOf(ref: string, given: string | undefined, active: boolean): { readonly tracker: LabelTracker; readonly repo: string; readonly issue: string } {
