@@ -214,12 +214,14 @@ type Entry = {
 function locked<T>(file: string, fn: () => T): T {
   const lock = `${file}.lock`;
   const until = Date.now() + LOCK_WAIT;
+  // Windows answers EPERM for a lock another run is just removing; one that stays is an error.
+  const leaving = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'EPERM' && Date.now() <= until;
   const take = (): number => {
     for (;;) {
       try {
         return openSync(lock, 'wx', 0o600);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !leaving(error)) throw error;
       }
       try {
         if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE) {
@@ -227,8 +229,7 @@ function locked<T>(file: string, fn: () => T): T {
           continue;
         }
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-        throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !leaving(error)) throw error;
       }
       if (Date.now() > until) {
         throw new Refused(`${lock}: another mishap.mts run holds this cause; run it again`);

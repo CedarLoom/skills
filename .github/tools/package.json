@@ -1,0 +1,8 @@
+{
+  "name": "release-tools",
+  "private": true,
+  "description": "esbuild for .github/scripts/release-tree.mjs, installed by npm ci: package-lock.json pins it by hash.",
+  "dependencies": {
+    "esbuild": "0.28.2"
+  }
+}

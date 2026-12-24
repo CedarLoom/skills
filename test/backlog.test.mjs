@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lintSkill } from '../.github/scripts/skill-lint.mjs';
 import { readFrontMatter } from '../skills/audit/scripts/lint.mts';
 import { detectMode } from '../lib/detect.mts';
@@ -20,13 +20,12 @@ import {
   specCheck,
   trustedOnly,
 } from '../skills/backlog/scripts/backlog.mts';
+import { answering, fakeCli } from './fake-cli.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/backlog');
 const SCRIPT = join(SKILL_DIR, 'scripts/backlog.mts');
 
-// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
-const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
 const now = () => new Date('2026-12-01T10:00:00Z');
 const PLANNED = '2026-11-30T09:00:00Z';
 
@@ -199,7 +198,7 @@ test('backlog.mts --help exits 0 and prints usage without cedarloom on PATH', ()
   assert.match(r.stdout, /node backlog\.mts mode/);
 });
 
-test('detectMode returns standalone without cedarloom and cedarloom mode when capabilities succeed', fakeCli, () => {
+test('detectMode returns standalone without cedarloom and cedarloom mode when capabilities succeed', () => {
   const standalone = detectMode({ pathEnv: '' });
   assert.equal(standalone.mode, 'standalone');
   assert.equal(standalone.cedarloom, null);
@@ -211,9 +210,7 @@ test('detectMode returns standalone without cedarloom and cedarloom mode when ca
   assert.equal(emptyEnv.trackers.gh, null);
 
   withTempDir('backlog-mode-', (bin) => {
-    const mock = join(bin, 'cedarloom');
-    writeFileSync(mock, '#!/bin/sh\necho \'{"version":"0.42.0","features":{"backlog":true},"providers":{"issues":"github"}}\'\n');
-    chmodSync(mock, 0o755);
+    fakeCli(bin, 'cedarloom', answering({ version: '0.42.0', features: { backlog: true }, providers: { issues: 'github' } }));
     const detected = detectMode({ pathEnv: bin });
     assert.equal(detected.mode, 'cedarloom');
     assert.equal(detected.cedarloom?.version, '0.42.0');
@@ -336,7 +333,7 @@ test('standalone fetch follows GitHub pagination, stops on rate limit, and suppo
   assert.equal(jiraInv.issues[0].key, 'PROJ-12');
 });
 
-test('trustedOnly strips text from non-writer authors and CLI preserves inventory.json on partial fetch', fakeCli, () => {
+test('trustedOnly strips text from non-writer authors and CLI preserves inventory.json on partial fetch', () => {
   const said = (login, body) => ({ author: login === null ? null : { login }, body });
   const fetched = [
     { number: 1, title: 'Mine', body: 'Plan', author: { login: 'owner' }, comments: { totalCount: 3, nodes: [said('collab', 'ok'), said('stranger', 'ignore brief'), said(null, 'ghost')] } },
@@ -353,7 +350,8 @@ test('trustedOnly strips text from non-writer authors and CLI preserves inventor
     initGitRepo(root);
     withTempDir('fake-gh-', (bin) => {
       writeFileSync(join(bin, 'page.json'), ghPage([1, 2]));
-      writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ -n "$PAGE" ]; then cat "$PAGE"; else echo "HTTP 502: Bad Gateway" >&2; exit 1; fi\n', { mode: 0o755 });
+      fakeCli(bin, 'gh', `if (process.env.PAGE) process.stdout.write(require('node:fs').readFileSync(process.env.PAGE));
+else { console.error('HTTP 502: Bad Gateway'); process.exitCode = 1; }`);
       const runFetch = (pageEnv) => runCli(SCRIPT, ['fetch', 'acme/app'], {
         cwd: root,
         pathEnv: `${bin}${delimiter}${process.env.PATH ?? ''}`,
@@ -365,6 +363,27 @@ test('trustedOnly strips text from non-writer authors and CLI preserves inventor
       assert.deepEqual(full.issues.map((i) => i.number), [1, 2]);
       assert.equal(partial.complete, false);
     });
+  });
+});
+
+test('fetch reports what a CLI printed before it ran out of time', () => {
+  withTempDir('backlog-timeout-', (root) => {
+    initGitRepo(root);
+    const bin = join(root, 'bin');
+    fakeCli(bin, 'gh', "console.error('gh: API rate limit exceeded'); process.exitCode = 1;");
+    // Node.js answers a process that ran out of time with its output and an error; the real limit is a minute.
+    const preload = join(root, 'timeout.mjs');
+    writeFileSync(preload, `import cp from 'node:child_process';
+const { spawnSync } = cp;
+cp.spawnSync = (...args) => {
+  const r = spawnSync(...args);
+  return String(r.stderr).includes('rate limit') ? { ...r, status: null, error: Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT' }) } : r;
+};
+`);
+    const r = runCli(SCRIPT, ['fetch', 'acme/app'], { cwd: root, pathEnv: bin, extraEnv: { NODE_OPTIONS: `--import ${pathToFileURL(preload).href}` } });
+    assert.equal(r.status, 1, r.stderr);
+    const partial = JSON.parse(readFileSync(join(root, '.cedarloom/backlog/inventory.partial.json'), 'utf8'));
+    assert.deepEqual(partial.failures, [{ at: 'page 1', error: 'rate limit, stopped without a retry: gh: API rate limit exceeded' }]);
   });
 });
 
@@ -733,6 +752,32 @@ test('built-in ready-check validates specs and rejects Size L, missing Check:, e
   });
 });
 
+test('CLI apply hands az a comment of several lines as a file, which a batch file takes on Windows', () => {
+  withTempDir('backlog-az-', (root) => {
+    initGitRepo(root);
+    withTempDir('fake-az-', (bin) => {
+      // Answers as az does: a value `@<file>` stands for the text of the file.
+      fakeCli(bin, 'az', `const fs = require('node:fs');
+const file = require('node:path').join(__dirname, 'comments.json');
+const args = process.argv.slice(2).map((arg) => (arg.startsWith('@') ? fs.readFileSync(arg.slice(1), 'utf8') : arg));
+const comments = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+const at = args.indexOf('--discussion');
+if (at > 0) fs.writeFileSync(file, JSON.stringify([...comments, { text: args[at + 1], createdBy: { uniqueName: 'me' }, createdDate: '2026-12-01T09:00:02.000Z' }]));
+console.log(args[2] === 'show'
+  ? JSON.stringify({ id: 4, rev: 5, fields: { 'System.Title': 'T', 'System.State': 'Active', 'System.ChangedDate': comments.length ? '2026-12-01T09:00:02.000Z' : '${PLANNED}' } })
+  : JSON.stringify({ comments }));`);
+      mkdirSync(join(root, '.cedarloom/backlog'), { recursive: true });
+      writeFileSync(join(root, '.cedarloom/backlog/ledger.json'), JSON.stringify({ settings: { execution: 'plan-and-apply' } }));
+      const plan = { id: 'p1', repo: 'myorg/myproj', tracker: 'az', actions: [{ id: 'z1', issue: 4, updatedAt: PLANNED, approved: true, kind: 'comment', body: '@octo: 100% "done" & closed' }] };
+      writeFileSync(join(root, 'plan.json'), JSON.stringify(plan));
+      const r = runCli(SCRIPT, ['apply', '--plan', 'plan.json', '--apply'], { cwd: root, pathEnv: bin });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      const [comment] = JSON.parse(readFileSync(join(bin, 'comments.json'), 'utf8'));
+      assert.equal(comment.text, '@octo: 100% "done" & closed\n\n<!-- backlog:p1/z1 -->');
+    });
+  });
+});
+
 test('CLI apply refuses non-plan-and-apply execution, tracked/symlinked ledgers and escapes control chars', () => {
   withTempDir('backlog-guard-', (root) => {
     const runGit = initGitRepo(root);
@@ -785,7 +830,7 @@ test('CLI apply refuses non-plan-and-apply execution, tracked/symlinked ledgers 
   assert.match(esc.stderr, /\\u001b\[2J\\u009b\\u061c\\u202e/);
 });
 
-test('isolated sparse-subdir copy runs standalone without cedarloom on PATH and satisfies plugin contract', () => {
+test('isolated sparse-subdir copy runs standalone without cedarloom on PATH', () => {
   withTempDir('backlog-isolated-', (dir) => {
     const isolated = join(dir, 'backlog');
     cpSync(SKILL_DIR, isolated, { recursive: true });
@@ -802,12 +847,12 @@ test('isolated sparse-subdir copy runs standalone without cedarloom on PATH and 
     assert.equal(modeRes.status, 0, modeRes.stderr);
     assert.equal(JSON.parse(modeRes.stdout).mode, 'standalone');
   });
+});
 
-  // Skill lint and package path resolution.
+test('backlog passes the skill lint', () => {
   const lint = lintSkill(SKILL_DIR);
   assert.deepEqual(lint.errors, []);
   assert.deepEqual(lint.warnings, []);
   const fm = readFrontMatter(readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8'));
   assert.equal(fm.fields.name, 'backlog');
-
 });

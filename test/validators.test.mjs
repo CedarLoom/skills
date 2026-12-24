@@ -157,6 +157,10 @@ test('importErrors allows node:* and same-skill relative imports, rejects extern
   const badLib = importErrors('lib/git.mts', `import { x } from '../skills/a.mts';`);
   assert.equal(badLib.length, 1);
   assert.ok(badLib[0].includes('lib/ module imports outside lib/'));
+
+  const load = "createRequire(import.meta.url)('cross-spawn');";
+  for (const helper of ['lib/start.mts', 'skills/audit/scripts/lib/start.mts']) assert.deepEqual(importErrors(helper, load), []);
+  for (const other of ['lib/git.mts', 'skills/audit/scripts/start.mts', 'hooks/start.mts']) assert.equal(importErrors(other, load).length, 1, other);
 });
 
 test('scanImports enforces byte-for-byte parity between scripts/lib/ copies and canonical root lib/', () => {

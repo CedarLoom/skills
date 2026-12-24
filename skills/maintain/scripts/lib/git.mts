@@ -27,13 +27,6 @@ export function executable(name: string, pathEnv: string | undefined = process.e
   return undefined;
 }
 
-// The program to start for a file `executable` found. A batch file runs only in a shell, which would read its arguments as
-// commands, so it is refused with a reason.
-export function startable(file: string): string {
-  if (/\.(?:cmd|bat)$/i.test(file)) throw new Error(`${file} is a batch file, which these scripts cannot start yet: install the program itself, not an npm package or a script`);
-  return file;
-}
-
 // Opens `path` for reading or appending without following a link at its last part, and without waiting on a FIFO; a link
 // fails with ELOOP. The checks before and after opening cover a system without O_NOFOLLOW: the first keeps O_CREAT from
 // making the file a link names, the second finds a link put there since.

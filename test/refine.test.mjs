@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { lintSkill } from '../.github/scripts/skill-lint.mjs';
 import { readFrontMatter } from '../skills/audit/scripts/lint.mts';
 import { detectMode } from '../lib/detect.mts';
 import { readyCheck } from '../lib/ready-check.mts';
+import { answering, fakeCli } from './fake-cli.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/refine');
@@ -231,31 +232,23 @@ test('isolated copy of refine skill runs standalone without repository lib/ or c
   });
 });
 
-// A fake CLI is a .cmd file on Windows, which the scripts cannot start yet (`startable` in lib/git.mts).
-const fakeCli = { skip: process.platform === 'win32' && 'the scripts start no .cmd file yet' };
-test('detectMode activates cedarloom mode with a mock cedarloom binary and falls back on error', fakeCli, () => {
+test('detectMode activates cedarloom mode with a mock cedarloom binary and falls back on error', () => {
   withTempDir('refine-mock-cl-', (binDir) => {
-    const mock = join(binDir, 'cedarloom');
-    writeFileSync(
-      mock,
-      '#!/bin/sh\necho \'{"version":"0.9.0","features":{"issue":true,"ready-check":true},"providers":{"issues":"github"}}\'\n',
-    );
-    chmodSync(mock, 0o755);
+    fakeCli(binDir, 'cedarloom', answering({ version: '0.9.0', features: { issue: true, 'ready-check': true }, providers: { issues: 'github' } }));
 
     const active = detectMode({ pathEnv: binDir });
     assert.equal(active.mode, 'cedarloom');
     assert.equal(active.cedarloom?.version, '0.9.0');
     assert.deepEqual(active.cedarloom?.features, ['issue', 'ready-check']);
 
-    writeFileSync(mock, '#!/bin/sh\nexit 1\n');
-    chmodSync(mock, 0o755);
+    fakeCli(binDir, 'cedarloom', 'process.exit(1);');
     const fallback = detectMode({ pathEnv: binDir });
     assert.equal(fallback.mode, 'standalone');
     assert.equal(fallback.cedarloom, null);
   });
 });
 
-test('refine SKILL.md passes validation', () => {
+test('refine passes the skill lint', () => {
   const dir = skillPath('refine');
   const lint = lintSkill(dir);
   assert.deepEqual(lint.errors, []);

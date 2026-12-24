@@ -1,8 +1,8 @@
 // Autodetects an active CedarLoom CLI installation on PATH without network or model calls.
 // Checks PATH first (<1 ms), then runs `cedarloom capabilities --json` with a short timeout.
 // Returns parsed capabilities when available, or null for standalone operation.
-import { spawnSync } from 'node:child_process';
-import { executable, startable } from './git.mts';
+import { executable } from './git.mts';
+import { crossSpawn } from './start.mts';
 
 interface CedarLoomCapabilities {
   /** The installed plugin's version; absent where the output has none. */
@@ -81,24 +81,23 @@ export function findCedarLoom(pathEnv: string | undefined = process.env['PATH'])
 function runCedarLoom(bin: string, args: readonly string[], options: DetectOptions): string | null {
   const env = options.env ?? process.env;
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  let program: string;
   try {
-    program = startable(bin);
+    const result = crossSpawn().spawnSync(bin, [...args], {
+      ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+      env,
+      encoding: 'utf8',
+      timeout,
+      killSignal: 'SIGKILL',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    // A time limit is no fault to name; a CLI that did not start is.
+    if (result.error && (result.error as NodeJS.ErrnoException).code !== 'ETIMEDOUT') throw result.error;
+    return result.error || result.status !== 0 || typeof result.stdout !== 'string' ? null : result.stdout;
   } catch (e) {
     process.stderr.write(`${(e as Error).message}; running without CedarLoom\n`);
     return null;
   }
-  const result = spawnSync(program, [...args], {
-    ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-    env,
-    encoding: 'utf8',
-    timeout,
-    killSignal: 'SIGKILL',
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
-
-  return result.error || result.status !== 0 || typeof result.stdout !== 'string' ? null : result.stdout;
 }
 
 // Detect CedarLoom capabilities via `cedarloom capabilities --json`.

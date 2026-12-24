@@ -8,14 +8,15 @@
 // Files git ignores, links, files named like secrets and the project's agent settings (they can start programs) are not copied.
 // --minutes is the time limit of each CLI: 10 by default, 60 at most.
 // Exit 0 with at least one answer, 1 with none, 2 on bad input, 3 on any other failure.
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { closeSync, constants, fstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
-import { executable, gitEnv, openNoFollow, repoFiles, startable } from './lib/git.mts';
+import { executable, gitEnv, openNoFollow, repoFiles } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
+import { crossSpawn } from './lib/start.mts';
 
 class BadInput extends Error {}
 
@@ -77,8 +78,8 @@ const VENDORS: Readonly<Record<string, Vendor>> = {
   // https://opencode.ai/docs/cli and https://opencode.ai/docs/agents
   opencode: {
     bin: 'opencode',
-    args: (model, prompt) => ['run', '--agent', 'plan', ...model, prompt],
-    stdin: false,
+    args: (model) => ['run', '--agent', 'plan', ...model],
+    stdin: true,
     read: plain,
   },
 };
@@ -98,7 +99,7 @@ function readQuestion(file: string | undefined): string {
     throw new BadInput(`cannot read the question: ${(e as Error).message}`);
   }
   if (!question) throw new BadInput('the question is empty');
-  // Two CLIs take the prompt as one argument, which Linux caps at 128 KiB.
+  // One CLI takes the prompt as one argument, which Linux caps at 128 KiB.
   if (Buffer.byteLength(question) > 100_000) throw new BadInput('the question is over 100 kB: put the long part into a file and name it with --path');
   return question;
 }
@@ -169,8 +170,13 @@ const running = new Set<ChildProcess>();
 function killGroup(child: ChildProcess): void {
   if (child.pid === undefined) return;
   try {
-    if (process.platform === 'win32') child.kill('SIGKILL');
-    else process.kill(-child.pid, 'SIGKILL');
+    if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+    // Windows has no process groups: taskkill walks the tree down from the first process, so that one must still run.
+    else if (child.exitCode === null && child.signalCode === null) {
+      spawnSync(join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 10_000, killSignal: 'SIGKILL', stdio: 'ignore' });
+      // Where taskkill failed, the first process still ends.
+      child.kill('SIGKILL');
+    }
   } catch (e) {
     // The group is gone already; macOS answers EPERM for one whose last process is ending.
     if (!['ESRCH', 'EPERM'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
@@ -182,16 +188,22 @@ function askOne(name: string, vendor: Vendor, model: string | null, prompt: stri
   if (!bin) return Promise.resolve({ vendor: name, model, status: 'missing', seconds: 0, reason: `${vendor.bin} is not on PATH` });
   const started = Date.now();
   return new Promise<Result>((done) => {
-    const child = spawn(startable(bin), vendor.args(model ? ['--model', model] : [], prompt), {
+    const child = crossSpawn().spawn(bin, vendor.args(model ? ['--model', model] : [], prompt), {
       cwd,
       env: gitEnv(),
       detached: process.platform !== 'win32',
       windowsHide: true,
-      timeout,
-      killSignal: 'SIGKILL',
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     running.add(child);
+    // Not the spawn option `timeout`, which ends the first process alone. A process that outlives it keeps no pipe open.
+    let late = false;
+    const limit = setTimeout(() => {
+      late = true;
+      killGroup(child);
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }, timeout);
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
@@ -200,14 +212,14 @@ function askOne(name: string, vendor: Vendor, model: string | null, prompt: stri
     child.stdin.on('error', () => {});
     child.stdin.end(vendor.stdin ? prompt : '');
     const finish = (status: Status, more: Partial<Result>): void => {
+      clearTimeout(limit);
       running.delete(child);
       done({ vendor: name, model, status, seconds: Math.round((Date.now() - started) / 1000), ...more });
     };
     child.on('error', (e) => { finish('failed', { reason: e.message }); });
     child.on('exit', () => { killGroup(child); });
     child.on('close', (code, signal) => {
-      // Only the time limit kills through the child object.
-      if (child.killed) return finish('timed out', { reason: `no answer within ${timeout / 60_000} minutes` });
+      if (late) return finish('timed out', { reason: `no answer within ${timeout / 60_000} minutes` });
       const reply = vendor.read(stdout);
       if (code === 0 && reply.answer) return finish('answered', reply);
       const said = reply.error || stripVTControlCharacters(`${stderr}\n${stdout}`).trim();
@@ -215,7 +227,7 @@ function askOne(name: string, vendor: Vendor, model: string | null, prompt: stri
       const status = LIMIT.test(said) ? 'usage limit' : SIGNED_OUT.test(said) ? 'signed out' : 'failed';
       finish(status, { reason: line.trim().slice(0, 300) || `no answer (exit ${code ?? signal})` });
     });
-    // A file this script or the system cannot start throws; the other vendors go on.
+    // A CLI that cannot be started throws; the other vendors go on.
   }).catch((e: unknown) => ({ vendor: name, model, status: 'failed', seconds: 0, reason: (e as Error).message }));
 }
 
@@ -234,6 +246,9 @@ function parseAsk(values: readonly string[]): { name: string; vendor: Vendor; mo
   });
 }
 
+// Windows removes a folder only once the last process in it has ended, so the removal is tried again.
+const REMOVE = { recursive: true, force: true, maxRetries: 5 };
+
 async function run(root: string, question: string, paths: readonly string[], ask: readonly string[], minutes: number) {
   const vendors = parseAsk(ask);
   const { named, files, leftOut } = scope(root, paths);
@@ -241,7 +256,7 @@ async function run(root: string, question: string, paths: readonly string[], ask
   const base = mkdtempSync(join(tmpdir(), 'second-opinion-'));
   const stop = (): void => {
     for (const child of running) killGroup(child);
-    rmSync(base, { recursive: true, force: true });
+    rmSync(base, REMOVE);
     process.exit(3);
   };
   process.once('SIGINT', stop).once('SIGTERM', stop);
@@ -258,7 +273,7 @@ async function run(root: string, question: string, paths: readonly string[], ask
     return { answered, droppedOut, ...note, leftOut, results };
   } finally {
     process.off('SIGINT', stop).off('SIGTERM', stop);
-    rmSync(base, { recursive: true, force: true });
+    rmSync(base, REMOVE);
   }
 }
 

@@ -14,11 +14,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { detectMode } from './lib/detect.mts';
-import { executable, gitArgs, gitOptions, openNoFollow, startable } from './lib/git.mts';
+import { executable, gitArgs, gitOptions, openNoFollow } from './lib/git.mts';
 import { help, isMain } from './lib/help.mts';
 import { RISK_LABEL_USAGE, formatCommand, labelCall, namesRiskLabel, normalizeLabels, riskLabelCommand, riskPrefix, ticketLabels } from './lib/labels.mts';
 import { Refused, prepareLocalFolder } from './lib/local-folder.mts';
 import { BadInput, printable, readRegularFile, readyCommand, shown } from './lib/ready-check.mts';
+import { crossSpawn } from './lib/start.mts';
 
 const TRACKERS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli', 'pasted'] as const;
 const STATES = ['open', 'closed', 'all'] as const;
@@ -179,9 +180,10 @@ const INVENTORY_FIELDS = `number title body state stateReason url createdAt upda
   labels(first: 100) { nodes { name } } milestone { title number } assignees(first: 20) { nodes { login } }
   comments(first: 100) { totalCount nodes { author { login } body createdAt url } }
   closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number url state mergedAt } }`;
+// One line: a gh that is a batch file takes no line break in an argument.
 const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [IssueState!]) {
   repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
-    pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`;
+    pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`.replace(/\s+/g, ' ');
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const same = (x: string, y: string): boolean => x.toLowerCase() === y.toLowerCase();
@@ -247,22 +249,28 @@ function validateTarget(raw: string, tracker: TrackerKind): string {
   return target;
 }
 
-// Run a tracker CLI binary from an absolute PATH entry without a shell.
+// Run a tracker CLI from an absolute PATH entry.
 function realRunner(program: string, args: readonly string[], input?: string): string {
   const bin = executable(program);
   if (!bin) throw new Error(`${program} is not on PATH`);
-  if (program === 'az' && input !== undefined) {
-    // az reads a request body from a file only.
+  if (program === 'az' && (input !== undefined || args.some((arg) => /[\r\n]/.test(arg)))) {
+    // az reads a request body from a file only. On Windows it is a batch file, which takes no line break in an argument: az
+    // loads such a value from `@<file>` (https://learn.microsoft.com/cli/azure/use-azure-cli-successfully-tips).
     const dir = mkdtempSync(join(tmpdir(), 'backlog-'));
+    const file = (name: string, text: string): string => {
+      writeFileSync(join(dir, name), text);
+      return join(dir, name);
+    };
     try {
-      const file = join(dir, 'body.json');
-      writeFileSync(file, input);
-      return realRunner(program, args.map((arg) => (arg === '-' ? file : arg)));
+      return realRunner(program, args.map((arg, i) => {
+        if (input !== undefined && arg === '-') return file('body.json', input);
+        return /[\r\n]/.test(arg) ? `@${file(`${i}.txt`, arg)}` : arg;
+      }));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  return execFileSync(startable(bin), [...args], {
+  const r = crossSpawn().spawnSync(bin, [...args], {
     encoding: 'utf8',
     ...(input !== undefined ? { input } : {}),
     maxBuffer: 1 << 28,
@@ -271,6 +279,10 @@ function realRunner(program: string, args: readonly string[], input?: string): s
     windowsHide: true,
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
   });
+  if (r.error || r.status !== 0) {
+    throw Object.assign(r.error ?? new Error(`${program} failed (${r.status === null ? r.signal : `exit ${r.status}`})`), { stderr: r.stderr });
+  }
+  return r.stdout;
 }
 
 function callTool(run: ToolRunner, program: string, args: readonly string[], input?: string): string {

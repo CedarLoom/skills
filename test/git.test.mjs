@@ -4,7 +4,7 @@ import { chmodSync, closeSync, constants, mkdirSync, mkdtempSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { GIT, NO_FSMONITOR, executable, gitArgs, gitAtOrAbove, gitEnv, gitOptions, isIgnored, openNoFollow, repoFiles, startable, trackedAt } from '../lib/git.mts';
+import { GIT, NO_FSMONITOR, executable, gitArgs, gitAtOrAbove, gitEnv, gitOptions, isIgnored, openNoFollow, repoFiles, trackedAt } from '../lib/git.mts';
 
 function makeTempGitRepo() {
   assert.ok(GIT, 'system git must be available for git helper tests');
@@ -84,7 +84,7 @@ test('executable resolves executable files in absolute PATH directories and igno
   }
 });
 
-test('where PATHEXT lists extensions, executable takes a file with one of them, and startable refuses a batch file', () => {
+test('where PATHEXT lists extensions, executable takes only a file with one of them', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-pathext-test-'));
   const { PATHEXT } = process.env;
   try {
@@ -93,8 +93,7 @@ test('where PATHEXT lists extensions, executable takes a file with one of them, 
     process.env.PATHEXT = ['.EXE', '.CMD'].join(delimiter);
     assert.equal(executable('demo-tool', dir), join(dir, 'demo-tool.CMD'));
     assert.equal(executable('script-only', dir), undefined);
-    assert.equal(startable(executable('real', dir)), join(dir, 'real.EXE'));
-    for (const file of ['C:\\npm\\az.cmd', join(dir, 'demo-tool.CMD'), 'old.bat']) assert.throws(() => startable(file), /is a batch file, which these scripts cannot start yet/);
+    assert.equal(executable('real', dir), join(dir, 'real.EXE'));
   } finally {
     if (PATHEXT === undefined) delete process.env.PATHEXT;
     else process.env.PATHEXT = PATHEXT;
