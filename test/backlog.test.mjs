@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lintSkill } from '../.github/scripts/skill-lint.mjs';
 import { readFrontMatter } from '../skills/audit/scripts/lint.mts';
 import { detectMode } from '../lib/detect.mts';
@@ -363,6 +363,27 @@ else { console.error('HTTP 502: Bad Gateway'); process.exitCode = 1; }`);
       assert.deepEqual(full.issues.map((i) => i.number), [1, 2]);
       assert.equal(partial.complete, false);
     });
+  });
+});
+
+test('fetch reports what a CLI printed before it ran out of time', () => {
+  withTempDir('backlog-timeout-', (root) => {
+    initGitRepo(root);
+    const bin = join(root, 'bin');
+    fakeCli(bin, 'gh', "console.error('gh: API rate limit exceeded'); process.exitCode = 1;");
+    // Node.js answers a process that ran out of time with its output and an error; the real limit is a minute.
+    const preload = join(root, 'timeout.mjs');
+    writeFileSync(preload, `import cp from 'node:child_process';
+const { spawnSync } = cp;
+cp.spawnSync = (...args) => {
+  const r = spawnSync(...args);
+  return String(r.stderr).includes('rate limit') ? { ...r, status: null, error: Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT' }) } : r;
+};
+`);
+    const r = runCli(SCRIPT, ['fetch', 'acme/app'], { cwd: root, pathEnv: bin, extraEnv: { NODE_OPTIONS: `--import ${pathToFileURL(preload).href}` } });
+    assert.equal(r.status, 1, r.stderr);
+    const partial = JSON.parse(readFileSync(join(root, '.cedarloom/backlog/inventory.partial.json'), 'utf8'));
+    assert.deepEqual(partial.failures, [{ at: 'page 1', error: 'rate limit, stopped without a retry: gh: API rate limit exceeded' }]);
   });
 });
 

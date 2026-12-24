@@ -279,8 +279,9 @@ function realRunner(program: string, args: readonly string[], input?: string): s
     windowsHide: true,
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
   });
-  if (r.error) throw r.error;
-  if (r.status !== 0) throw Object.assign(new Error(`${program} failed (${r.status === null ? r.signal : `exit ${r.status}`})`), { stderr: r.stderr });
+  if (r.error || r.status !== 0) {
+    throw Object.assign(r.error ?? new Error(`${program} failed (${r.status === null ? r.signal : `exit ${r.status}`})`), { stderr: r.stderr });
+  }
   return r.stdout;
 }
 
