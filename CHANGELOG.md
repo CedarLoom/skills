@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.11.0](https://github.com/CedarLoom/skills/compare/v0.10.0...v0.11.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* four risk levels, low, medium, high and critical ([#119](https://github.com/CedarLoom/skills/issues/119))
+* the skills start every CLI on Windows ([#114](https://github.com/CedarLoom/skills/issues/114))
+
+### Features
+
+* four risk levels, low, medium, high and critical ([#119](https://github.com/CedarLoom/skills/issues/119)) ([c86d432](https://github.com/CedarLoom/skills/commit/c86d43275a0b3a4d39051653ddb9ded4c824e550))
+* the skills start every CLI on Windows ([#114](https://github.com/CedarLoom/skills/issues/114)) ([268918d](https://github.com/CedarLoom/skills/commit/268918d3e54c4afa814194a52a7670aebf12d078))
+
+
+### Bug fixes
+
+* **refine:** the CedarLoom reference names the trigger implement ([#118](https://github.com/CedarLoom/skills/issues/118)) ([fd2c41d](https://github.com/CedarLoom/skills/commit/fd2c41d4e4b990e7aa9339fbde04d0956fd3f771))
+
+
+### Documentation
+
+* a leaner AGENTS.md ([#116](https://github.com/CedarLoom/skills/issues/116)) ([9b783bd](https://github.com/CedarLoom/skills/commit/9b783bdd0356e9b411d0d9f1dca5316a95862241))
+
 ## [0.10.0](https://github.com/CedarLoom/skills/compare/v0.9.0...v0.10.0) (2026-12-23)
 
 
