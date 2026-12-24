@@ -13,7 +13,7 @@ Specifies one task and edits nothing in the repository. No task given: ask for i
 
 When CedarLoom is active (`CedarLoom: active` in the session context or `CEDARLOOM_ACTIVE=1`), first read [cedarloom.md](references/cedarloom.md); its risk floors apply to every `Risk:` line below.
 
-Before the first command or source read, write an initial `Risk:` line by [risk-classes.md](references/risk-classes.md). A routine task whose diff fits in one sentence needs no spec: stop after that line.
+Before the first command or source read, write an initial `Risk:` line by [risk-classes.md](references/risk-classes.md). A low or medium task whose diff fits in one sentence needs no spec: stop after that line.
 
 1. **Questions.** While someone can answer, settle open decisions in rounds by [settle.md](references/settle.md), each round one bulk text. Without anyone to answer, take the safer reversible default for each open question and list every assumption so running `spec` with the spec's path revises it later.
 2. **Explore** read-only: `AGENTS.md`, any linked issue, the relevant code, and every place the change must reach (callers, tests, fixtures, configuration, generated files, and docs that state changed facts). Run only commands that modify nothing.

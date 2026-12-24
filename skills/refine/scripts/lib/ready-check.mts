@@ -5,7 +5,7 @@ export class BadInput extends Error {}
 
 const VALID_SIZES = ['S', 'M', 'L'] as const;
 // Lowest first.
-export const RISK_LEVELS = ['routine', 'elevated', 'critical'] as const;
+export const RISK_LEVELS = ['low', 'medium', 'high', 'critical'] as const;
 const MAX_WORDS = 200;
 const MAX_DONE_ITEMS = 6;
 const MAX_DONE_ITEMS_L = 8;
@@ -139,7 +139,7 @@ function extractRisk(body: string): { readonly level: RiskLevel | null; readonly
     formFields(clean, 'Risk').find((lines) => lines.length > 0)?.[0] ??
     null;
   if (raw === null) return null;
-  const match = /^[*_`]*?(routine|elevated|critical)(?=$|[\s(:,-]|[*_`])/i.exec(raw);
+  const match = /^[*_`]*?(low|medium|high|critical)(?=$|[\s(:,-]|[*_`])/i.exec(raw);
   const level = match?.[1] ? (match[1].toLowerCase() as RiskLevel) : null;
   return { level, raw };
 }
@@ -226,9 +226,9 @@ export function readyCheck(body: string): ReadyCheckResult {
   const givenRisk = extractRisk(text);
   let risk: { readonly level: RiskLevel; readonly raw: string } | null = null;
   if (givenRisk === null) {
-    warnings.push('risk: no Risk line (recommended: routine, elevated or critical with reason)');
+    warnings.push('risk: no Risk line (recommended: low, medium, high or critical with reason)');
   } else if (givenRisk.level === null) {
-    problems.push(`risk: ${shown(givenRisk.raw)}, expected routine, elevated or critical (with reason)`);
+    problems.push(`risk: ${shown(givenRisk.raw)}, expected low, medium, high or critical (with reason)`);
   } else {
     risk = { level: givenRisk.level, raw: givenRisk.raw };
   }

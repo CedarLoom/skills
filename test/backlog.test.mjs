@@ -36,7 +36,7 @@ const VALID_SPEC = [
   '- Standalone fetch, apply dry-run, panel, spec and ready-check pass. Check: `node --test test/backlog.test.mjs`',
   '- Skill manifests and checks pass. Check: `node .github/scripts/check.mjs`',
   '',
-  '**Risk:** elevated (adds new plugin and updates host manifests)',
+  '**Risk:** high (adds new plugin and updates host manifests)',
   '',
   '**Size:** M',
   '',
@@ -729,7 +729,7 @@ test('built-in ready-check validates specs and rejects Size L, missing Check:, e
     '<!-- leftover',
     '**Done when:**',
     '- Missing check item.',
-    '**Risk:** routine',
+    '**Risk:** medium',
     '**Size:** S',
   ].join('\n'));
   assert.equal(dirty.ok, false);

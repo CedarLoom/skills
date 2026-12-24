@@ -23,7 +23,7 @@ const VALID_SPEC = [
   '- Ready-check validates goal, checks, size and word count. Check: `node --test test/refine.test.mjs`',
   '- Skill manifests and lint checks pass. Check: `node .github/scripts/check.mjs`',
   '',
-  '**Risk:** elevated (adds new plugin and updates host manifests)',
+  '**Risk:** high (adds new plugin and updates host manifests)',
   '',
   '**Size:** M',
   '',
@@ -68,7 +68,7 @@ test('readyCheck accepts valid S and M specs (inline and form headings)', () => 
   assert.equal(res.size, 'M');
   assert.equal(res.doneCount, 2);
   assert.deepEqual(res.checks, ['node --test test/refine.test.mjs', 'node .github/scripts/check.mjs']);
-  assert.deepEqual(res.risk, { level: 'elevated', raw: 'elevated (adds new plugin and updates host manifests)' });
+  assert.deepEqual(res.risk, { level: 'high', raw: 'high (adds new plugin and updates host manifests)' });
 
   const formSpec = [
     '### Goal',
@@ -78,7 +78,7 @@ test('readyCheck accepts valid S and M specs (inline and form headings)', () => 
     '1. Empty input returns a clean error. Check: `node --test test/parser.test.mjs`',
     '',
     '### Risk',
-    'routine (local parser fix)',
+    'medium (local parser fix)',
     '',
     '### Size',
     'S',
@@ -86,7 +86,7 @@ test('readyCheck accepts valid S and M specs (inline and form headings)', () => 
   const formRes = readyCheck(formSpec);
   assert.equal(formRes.ok, true);
   assert.equal(formRes.size, 'S');
-  assert.equal(formRes.risk?.level, 'routine');
+  assert.equal(formRes.risk?.level, 'medium');
   assert.equal(formRes.doneCount, 1);
 });
 
@@ -95,7 +95,7 @@ test('readyCheck flags missing Check:, more than 6 Done when items, Size L split
     '**Goal:** Ship parser fix.',
     '**Done when:**',
     '- Parser handles empty input cleanly.',
-    '**Risk:** routine (local)',
+    '**Risk:** medium (local)',
     '**Size:** S',
   ].join('\n');
   const r1 = readyCheck(missingCheck);
@@ -112,7 +112,7 @@ test('readyCheck flags missing Check:, more than 6 Done when items, Size L split
     '- Item 5. Check: `npm test`',
     '- Item 6. Check: `npm test`',
     '- Item 7. Check: `npm test`',
-    '**Risk:** elevated (broad change)',
+    '**Risk:** high (broad change)',
     '**Size:** M',
   ].join('\n');
   const r2 = readyCheck(tooMany);
@@ -127,7 +127,7 @@ test('readyCheck flags missing Check:, more than 6 Done when items, Size L split
 
   const item = (n) => `- Item ${n}. Check: \`npm test\``;
   const withItems = (count, size) =>
-    ['**Goal:** Ship a change.', '**Done when:**', ...Array.from({ length: count }, (_, n) => item(n + 1)), '**Risk:** routine (local)', `**Size:** ${size}`].join('\n');
+    ['**Goal:** Ship a change.', '**Done when:**', ...Array.from({ length: count }, (_, n) => item(n + 1)), '**Risk:** medium (local)', `**Size:** ${size}`].join('\n');
   assert.equal(readyCheck(withItems(8, 'L')).ok, true);
   assert.ok(readyCheck(withItems(8, 'M')).problems.includes('done: 8 items, not 1 to 6 (size L takes up to 8)'));
   assert.ok(readyCheck(withItems(9, 'L')).problems.includes('done: 9 items, not 1 to 8 (cut along independent deliverables or risk classes)'));
@@ -146,7 +146,7 @@ test('readyCheck flags missing Check:, more than 6 Done when items, Size L split
 
 test('each part of a split passes readyCheck by its own size, an L part included', () => {
   const part = (size, count) =>
-    ['**Goal:** Ship one part.', '**Done when:**', ...Array.from({ length: count }, (_, n) => `- Item ${n + 1}. Check: \`npm test\``), '**Risk:** routine (local)', `**Size:** ${size}`].join('\n');
+    ['**Goal:** Ship one part.', '**Done when:**', ...Array.from({ length: count }, (_, n) => `- Item ${n + 1}. Check: \`npm test\``), '**Risk:** medium (local)', `**Size:** ${size}`].join('\n');
   for (const [size, count] of [['S', 2], ['L', 8]]) assert.equal(readyCheck(part(size, count)).ok, true, `${size} part`);
 });
 
@@ -156,10 +156,10 @@ test('readyCheck enforces word cap, risk class values, hygiene rules and allowed
   assert.equal(rBudget.ok, false);
   assert.ok(rBudget.problems.some((p) => /body: \d+ words, over 200/.test(p)));
 
-  const badRisk = VALID_SPEC.replace('**Risk:** elevated (adds new plugin and updates host manifests)', '**Risk:** high (non-standard)');
+  const badRisk = VALID_SPEC.replace('**Risk:** high (adds new plugin and updates host manifests)', '**Risk:** severe (non-standard)');
   const rRisk = readyCheck(badRisk);
   assert.equal(rRisk.ok, false);
-  assert.ok(rRisk.problems.some((p) => p.includes('risk: high')));
+  assert.ok(rRisk.problems.some((p) => p.includes('risk: severe')));
 
   const noRisk = VALID_SPEC.replace(/\*\*Risk:\*\*[^\n]+\n\n/, '');
   const rNoRisk = readyCheck(noRisk);
@@ -171,7 +171,7 @@ test('readyCheck enforces word cap, risk class values, hygiene rules and allowed
     '<!-- template guidance',
     '**Done when:**',
     '- Works. Check: `npm test`',
-    '**Risk:** routine',
+    '**Risk:** medium',
     '**Size:** S',
     '**Starts after:** not-a-date',
   ].join('\n');
@@ -187,7 +187,7 @@ test('readyCheck enforces word cap, risk class values, hygiene rules and allowed
     '**Goal:** Sync Azure AB#42 and GitLab group/sub/proj#9 with valid Starts after.',
     '**Done when:**',
     '- Passes check. Check: `node --test`',
-    '**Risk:** routine',
+    '**Risk:** medium',
     '**Size:** S',
     '**Starts after:** 2026-12-16T12:00Z, CedarLoom/skills#8',
   ].join('\n');
