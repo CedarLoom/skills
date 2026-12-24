@@ -6,7 +6,7 @@ Always write drafted bodies to a temporary file outside the repository, validate
 
 ## Risk label
 
-Each ticket carries one label for its risk class: `cl:risk:routine`, `cl:risk:elevated` or `cl:risk:critical`, or the prefix CedarLoom's config sets.
+Each ticket carries one label for its risk class: `cl:risk:low`, `cl:risk:medium`, `cl:risk:high` or `cl:risk:critical`, or the prefix CedarLoom's config sets.
 
 1. Save the JSON of **View** (a new ticket: view it after creation) and of **Repository labels** to temporary files, and run `refine.mts risk-label <body file> --ticket <view file> --repo-labels <labels file> --issue <ref> --tracker <name>` (the CLI's name; leave it out with CedarLoom active). `<ref>` is `owner/repo#n` or `KEY-n`, for Azure `<org>/<project>#n`. For the preview of a ticket not created yet, leave out `--ticket` and `--issue`.
 2. The preview names the label it prints. After approval, write the body, view the ticket again and rerun `risk-label`, since labels may have changed and some writes replace the whole list. Then run each `run:` command as printed (self-hosted: with the host variable below), before any ready label.

@@ -8,4 +8,4 @@ Check each item across every goal. Settle what the codebase, docs, or clear best
 - **Constraints:** Identify compatibility, security, performance, platform, timeline, or repository rules that bound the work.
 - **User-visible behavior:** Cover CLI, API, UI, defaults, error messages, and migration impact for existing callers.
 - **Edge cases:** Check empty or missing inputs, invalid states, concurrency, non-interactive runs, and boundary conditions.
-- **Risk class and verification:** Classify risk as `routine`, `elevated`, or `critical` with its reason, and name the observable checks that prove the work done.
+- **Risk class and verification:** Classify risk as `low`, `medium`, `high`, or `critical` with its reason, and name the observable checks that prove the work done.
