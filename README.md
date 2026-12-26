@@ -6,17 +6,7 @@ Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenC
 
 ## Install
 
-One plugin, `cedarloom-skills`, carries every skill and the kaizen mishap hook. It needs Node.js `>=22.18.0 <23` or `>=24.3.0`.
-
-macOS, Linux and Windows are supported.
-
-- **Claude Code:** `claude plugin marketplace add CedarLoom/skills#stable && claude plugin install cedarloom-skills@cedarloom-skills`
-- **Codex:** `codex plugin marketplace add CedarLoom/skills@stable && codex plugin add cedarloom-skills@cedarloom-skills`
-- **Antigravity:** `agy plugin install https://github.com/CedarLoom/skills/tree/stable`
-- **GitHub Copilot CLI:** `copilot plugin marketplace add CedarLoom/skills#stable && copilot plugin install cedarloom-skills@cedarloom-skills`. If you added `CedarLoom/skills` without `#stable`, first run `copilot plugin marketplace remove cedarloom-skills --force`: that copy starts no other CLI.
-- **OpenCode:** `npm install @cedarloom/skills`, then add its `skills` folder to `skills` in `opencode.json` ([OpenCode skills](https://opencode.ai/docs/skills)); with CedarLoom, the `cedarloom` plugin registers them.
-
-Install from `stable`, not `main`: the release adds a package there that starts other CLIs ([Releasing](docs/releasing.md#which-copy-has-the-package)). A checkout of `main` needs `npm ci --ignore-scripts` once.
+The skills live in [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom/blob/main/docs/skills.md#install-the-skills-alone) and are released from there.
 
 ## Quick start
 
