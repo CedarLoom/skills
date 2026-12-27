@@ -1,22 +1,30 @@
-# @cedarloom/skills
+# These skills moved to CedarLoom/cedarloom
 
-[![Sponsor](https://img.shields.io/badge/Sponsor-eikelandin-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/eikelandin)
+> [!IMPORTANT]
+> This repository is archived and gets no updates. The skills are developed and released in **[CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom)**, as the plugin `cedarloom-skills`. They still run without the rest of CedarLoom.
 
-Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain, restructure, revive, second-opinion and catch-up.
+| You want to | Go to |
+| --- | --- |
+| Install the skills | [Install the skills alone](https://github.com/CedarLoom/cedarloom/blob/main/docs/skills.md#install-the-skills-alone) |
+| See what each skill does | [Skills](https://cedarloom.github.io/cedarloom/skills) |
+| Read the source | [plugins/cedarloom-skills](https://github.com/CedarLoom/cedarloom/tree/main/plugins/cedarloom-skills) |
+| Report a problem or ask for a change | [Issues of CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom/issues) |
 
-## Install
+## Installed from here before?
 
-The skills live in [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom/blob/main/docs/skills.md#install-the-skills-alone) and are released from there.
+In Claude Code, replace the old marketplace with the new one:
 
-## Quick start
+```sh
+claude plugin marketplace remove cedarloom-skills
+claude plugin marketplace add CedarLoom/cedarloom#stable
+claude plugin install cedarloom-skills@cedarloom
+```
 
-Ask for a skill's work by its command: `/refine` in Claude Code and Antigravity, `$cedarloom-skills:refine` in Codex. Except in Antigravity, no skill starts by itself from plain words: each waits for its command or a CedarLoom flow step ([who starts a skill](docs/skills.md#who-starts-a-skill)).
+With the `cedarloom` command installed, `cedarloom update` does this for you. For Codex, Antigravity, Copilot CLI and OpenCode, see [Install the skills alone](https://github.com/CedarLoom/cedarloom/blob/main/docs/skills.md#install-the-skills-alone).
 
-## Docs
+## What moved
 
-- [Skills](docs/skills.md): every skill, how each host lists it, and the skill format.
-- [Packaging and helpers](docs/packaging.md): the plugin layout per host, the shared helpers, and development commands.
-- [Releasing](docs/releasing.md): the release steps and the tree on `stable`.
+All skills: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain, restructure, revive, second-opinion and catch-up. The last release from this repository is v0.10.0.
 
 ## License
 
